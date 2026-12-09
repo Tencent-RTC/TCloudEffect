@@ -1,0 +1,38 @@
+<resources>
+    <string name="app_name">云特效 Demo</string>
+    <string name="app_subtitle">实时云特效 · 推流与订阅</string>
+
+    <string name="label_config">连接配置</string>
+    <string name="btn_expand">展开</string>
+    <string name="btn_collapse">收起</string>
+
+    <string name="hint_appid">SDKAppID</string>
+    <string name="hint_secret">SecretKey（仅本地签名用）</string>
+    <string name="hint_image">参考图公网 URL</string>
+
+    <string name="label_actions">特效控制</string>
+    <string name="btn_start">开始</string>
+    <string name="btn_switch">切换特效</string>
+    <string name="btn_stop">结束</string>
+    <string name="hint_publish_first">推流成功之后才会创建特效任务。</string>
+
+    <string name="placeholder_effect">等待特效画面…</string>
+    <string name="placeholder_connecting">正在连接特效…</string>
+    <string name="state_idle">idle</string>
+    <string name="room_empty">room: -</string>
+    <string name="room_format">room: %1$s</string>
+    <string name="label_local">本地</string>
+    <string name="label_effect">特效</string>
+
+    <string name="stats_empty">—</string>
+    <string name="stats_format">%1$dx%2$d @ %3$dfps\n延迟 %4$dms</string>
+
+    <string name="toast_permission_required">需要摄像头与麦克风权限</string>
+    <string name="toast_permission_missing">还没有权限</string>
+    <string name="toast_credentials_required">先填 SDKAppID、SecretKey 与参考图 URL</string>
+    <string name="toast_task_not_live">任务还没开播</string>
+    <string name="toast_create_failed">创建失败：参数非法</string>
+    <string name="toast_switched">已切换：%1$s</string>
+    <string name="check_external">使用外部输入（测试图案，不开摄像头）</string>
+    <string name="check_result_tap">监听结果流（不自动渲染）</string>
+</resources>

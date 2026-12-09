@@ -1,0 +1,39 @@
+// TRTCEffectDemo resources.
+//
+// NOTE: the captions here are intentionally ASCII. The Chinese labels are applied at
+// runtime in CEffectDemoDlg::OnInitDialog(), so this file never depends on the code page
+// of the machine running rc.exe.
+//
+// The dialog is resizable (WS_THICKFRAME); final control positions are computed in
+// CEffectDemoDlg::LayoutControls(), so the coordinates below are only a starting point.
+
+#pragma code_page(65001)
+
+#include "resource.h"
+// winres.h（Windows SDK）足够描述这个对话框，且不依赖 MFC，便于单独校验 .rc。
+#include "winres.h"
+
+#ifdef APSTUDIO_INVOKED
+#error this file is not editable by the resource editor
+#endif
+
+IDD_EFFECTDEMO_DIALOG DIALOGEX 0, 0, 880, 520
+STYLE DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_THICKFRAME | WS_MAXIMIZEBOX
+EXSTYLE WS_EX_APPWINDOW
+CAPTION "TRTC x CloudEffect Demo"
+FONT 9, "Segoe UI", 400, 0, 0x1
+BEGIN
+    LTEXT           "Local preview (anchor)",IDC_STATIC_LOCAL_LABEL,7,7,340,10
+    CONTROL         "",IDC_STATIC_LOCAL,"Static",SS_BLACKRECT | NOT WS_TABSTOP,7,19,340,200
+    LTEXT           "Effect picture (effectUserId)",IDC_STATIC_EFFECT_LABEL,355,7,340,10
+    CONTROL         "",IDC_STATIC_EFFECT,"Static",SS_BLACKRECT | NOT WS_TABSTOP,355,19,340,200
+    LTEXT           "state: idle",IDC_STATIC_STATE,7,226,340,10
+    LTEXT           "",IDC_STATIC_INFO,7,238,553,10
+    PUSHBUTTON      "Start",IDC_BTN_START,7,264,90,18
+    PUSHBUTTON      "Stop",IDC_BTN_STOP,105,264,75,18
+    EDITTEXT        IDC_EDIT_LOG,7,290,640,150,ES_MULTILINE | ES_AUTOVSCROLL | ES_READONLY | WS_VSCROLL
+    CONTROL         "",IDC_TAB_SCENE,"SysTabControl32",WS_TABSTOP,565,7,182,16
+    CONTROL         "",IDC_LIST_SCENE,"SysListView32",LVS_ICON | LVS_SINGLESEL | LVS_SHOWSELALWAYS | WS_BORDER | WS_TABSTOP,565,26,182,300
+    PUSHBUTTON      "Apply scene",IDC_BTN_APPLY_SCENE,565,330,86,18
+    PUSHBUTTON      "Clear",IDC_BTN_CLEAR_SCENE,657,330,90,18
+END

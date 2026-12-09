@@ -1,0 +1,421 @@
+# Cloud Effect SDK for iOS · Integration
+
+> **SDK version**: 1.4.1　　**Platform**: iOS 12.0 or later
+
+This document is for developers integrating the cloud effect capability into an iOS app.
+For parameters, return values, states, and error codes, see `API.md`.
+
+---
+
+## 1. Overview
+
+Cloud effect processes your live audio/video picture in the cloud, produces one **effect
+picture**, and pushes it into your real-time communication room under a separate identity.
+You subscribe to that identity and render it.
+
+Four capabilities are available:
+
+| Capability | `editingType` enum member | Description |
+|---|---|---|
+| Style transfer | `TCloudEffectEditingTypeStyleTransfer` | Applies the overall style of the reference image |
+| Virtual try-on | `TCloudEffectEditingTypeVirtualTryon` | Composes clothing from the reference image onto the person |
+| Subject replacement | `TCloudEffectEditingTypeSubjectReplacement` | Replaces the subject with the one in the reference image |
+| Background replacement | `TCloudEffectEditingTypeBackgroundReplacement` | Replaces the background with the reference image |
+
+### 1.1 Scope
+
+The SDK offers two entry points:
+
+- **Realtime (recommended)**: `TCloudEffectRealtime`. TRTC is built in; the SDK captures, joins,
+  publishes, creates the task, subscribes and renders. You only provide the camera + microphone
+  and render containers.
+- **Control plane**: `TCloudEffect`. The SDK only creates, switches, and ends effect tasks;
+  capture, publishing, subscribing, and rendering are done by your own RTC capability.
+
+| Realtime does | Control plane does |
+|---|---|
+| Capture, join, publish, subscribe, render | Create, switch, and end effect tasks |
+| Create the task; track state; start and stop billing | Track task state; start and stop billing |
+| Report errors through one callback | Report errors through one callback |
+
+The single point of contact with your room layer (control plane) is **`client.getEffectUserId()`**.
+The effect picture appears in your room under that identity; subscribe to it to receive it.
+
+TRTC is provided by the host (the SDK only references it at compile time); any API-compatible
+version works.
+
+### 1.2 Requirements
+
+| Item | Requirement |
+|---|---|
+| OS | iOS 12.0 or later |
+| Language | Objective-C; Swift projects use a bridging header |
+| Architectures | Device `arm64`; simulator `arm64` / `x86_64` |
+| Network | Public internet access; the reference image must be reachable by the service |
+| Third-party dependencies | **None** (system Foundation and NSURLSession only) |
+
+### 1.3 Integration Modes and the Two Links
+
+The cloud-effect SDK consists of two links:
+
+- **Control plane**: create, switch, and end effect tasks; maintain task state and billing.
+- **Realtime link**: capture, join the room, publish, subscribe to the effect picture, and render.
+
+The control plane is always handled by the SDK. The realtime link has two integration modes:
+
+| Mode | Who owns the realtime link | When to use |
+|---|---|---|
+| **Mode A: realtime link** | The SDK's built-in RTC | You want an out-of-the-box integration |
+| **Mode B: control plane** | Your own TRTC | You already have an RTC stack |
+
+#### 1.3.1 Responsibilities and Hand-off
+
+| | Control plane | Realtime link |
+|---|---|---|
+| What it does | Create, switch, and end effect tasks; maintain state and billing | Capture, join, publish, subscribe, render |
+| Credentials | `rtcInfo`: `appId` / `roomId` / `anchorId` / `effectUserId` + `userSig` | Same |
+| Mode A owned by | The SDK | The SDK's built-in RTC |
+| Mode B owned by | The SDK | Your TRTC |
+| Hand-off | `client.effectUserId` (Mode B subscribes to it) | Handled inside Mode A |
+
+`anchorId` is the host identity that publishes the input stream. `effectUserId` is the effect-picture
+identity that publishes after the task goes live. Both `userSig` values are issued by your business server.
+
+#### 1.3.2 Mode A: Realtime Link (Recommended)
+
+Use `TCloudEffectRealtime`; the SDK handles capture, joining, publishing, task creation, subscription,
+and rendering internally. You only provide the input and the result container.
+
+#### 1.3.3 Mode B: Control Plane
+
+The SDK owns only the effect task. You join and publish with TRTC as `anchorId`, then subscribe to
+`client.effectUserId` after the task goes live. Joining, publishing, subscription, and rendering
+remain under your control.
+
+#### 1.3.4 Choosing a Mode
+
+| Your situation | Recommendation |
+|---|---|
+| You want the SDK to manage the room, capture, and rendering | Mode A |
+| You already have an RTC stack, room lifecycle, or rendering layer | Mode B |
+
+#### 1.3.5 Integration Sequence
+
+##### Mode A: Realtime Link
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as Integrator app
+    participant Server as Business server
+    participant SDK as Cloud Effect SDK
+
+    App->>Server: Request userSig (anchorId / effectUserId)
+    Server-->>App: userSig
+    App->>SDK: createRealtimeClient(...)
+    App->>SDK: createCameraInput + start
+
+    SDK-->>App: onStateChange(Capturing / Live)
+    SDK-->>App: Effect video and audio (rendered into videoContainer)
+
+    App->>SDK: updateEffect / stop()
+```
+
+##### Mode B: Control Plane
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant App as Integrator app
+    participant Server as Business server
+    participant SDK as Cloud Effect SDK
+    participant TRTC as TRTC SDK
+
+    App->>Server: Request userSig (anchorId / effectUserId)
+    Server-->>App: userSig
+    App->>TRTC: Join as anchorId and publish
+    Note over App: Confirm the publish state has started
+
+    App->>SDK: createEffectClient(...) + start()
+    SDK-->>App: onStateChange(ACTIVE)
+
+    App->>TRTC: Subscribe to the effect picture (client.effectUserId)
+    App->>SDK: updateEffect / stop()
+    App->>TRTC: Stop subscribing / leave the room
+```
+
+---
+
+## 2. Prerequisites
+
+| Item | Description |
+|---|---|
+| Service enabled | No separate activation is required. A single task is capped at 5 minutes in the current version |
+| RTC application | You have an SDKAppID and a secret key, used to publish and subscribe.<br />**Important:** the application must be added to the Linux allowlist first; otherwise no effect picture is produced. Submit a ticket in the Tencent Cloud console or contact technical support to enable it |
+| Reference image | A publicly reachable `http(s)` image URL |
+
+---
+
+## 3. Getting the SDK
+
+**Manual**
+
+Drag `TCloudEffect.xcframework` into your project and confirm it is linked under
+**Target → General → Frameworks, Libraries, and Embedded Content**.
+
+---
+
+## 4. Quick start
+
+> See 1.3 for the responsibilities and choice between the two modes. The realtime link comes first, then the control plane.
+
+### 4.1 Quick start (realtime · recommended)
+
+If you do not want to wire RTC yourself, use `TCloudEffectRealtime`: camera + microphone in, the
+AI-processed video + audio rendered into the containers you provide.
+
+```objc
+TCloudEffectRealtimeOptions *options = [[TCloudEffectRealtimeOptions alloc] init];
+options.rtcInfo = rtcInfo;
+options.imageUrl = imageUrl;
+options.editingType = TCloudEffectEditingTypeVirtualTryon;
+options.videoContainer = resultView;     // the AI result is rendered here
+options.cameraContainer = previewView;   // local preview (optional)
+
+TCloudEffectRealtimeClient *rt = [TCloudEffectRealtime createRealtimeClient:options];
+rt.onErrorListener = ^(NSString *message, TCloudEffectError *error) {
+    NSLog(@"%@ %@", message, TCloudEffectErrorCodeName(error.code));
+};
+rt.onStateChangeListener = ^(TCloudEffectRealtimeState state) {
+    if (state == TCloudEffectRealtimeStateLive) { /* live (billing starts) */ }
+};
+
+[[rt createCameraInput:[[TCloudEffectVideoProfile alloc] initWithWidth:1280
+                                                               height:720
+                                                            frameRate:24
+                                                              bitrate:1600]] start];
+
+// stop
+[rt stop];
+```
+
+> `createCameraInput:` / `start` both **return the client synchronously**: success is observed
+> through the state listener (`Capturing` / `Live`); failures go only through `onErrorListener`.
+> Request permissions in the host app first; the SDK only checks and reports
+> `CAMERA_PERMISSION_DENIED`. Realtime requires `TXLiteAVSDK_TRTC` in your Podfile.
+
+**External input (custom capture)**: to avoid the camera / microphone, use
+`[rt createExternalInput:withAudio:]` instead of `createCameraInput:`, then push `CVPixelBuffer`
+frames (NV12 / 32BGRA) at the target frame rate. `Capturing` starts only after the first video
+frame; `cameraContainer` is **not previewed automatically** — render your own source if needed.
+
+**Result stream**: `[rt setResultStreamListener:]` delivers the AI output as video/audio frames;
+setting it stops auto-rendering. Frames are borrowed and invalid after the callback.
+
+---
+
+### 4.2 Quick start (control plane)
+
+#### 4.2.1 Order
+
+```
+① Join the room and start publishing (confirm publishing really started)
+② Create the effect task          ← billing starts when the task goes live (Active)
+③ Subscribe to client.getEffectUserId()
+```
+
+> **Important**
+> The service pulls the host's stream as its input. After the task goes live, the backend waits
+> for a video uplink for about 15 seconds; if no uplink arrives within that window, the backend
+> automatically closes the session — during which there is no effect picture. So publish first,
+> then create the task; if you create first, start publishing within about 15 seconds.
+
+#### 4.2.2 Creating a task
+
+```objc
+#import <TCloudEffect/TCloudEffect.h>
+
+TCloudEffectRtcInfo *rtc = [[TCloudEffectRtcInfo alloc]
+    initWithAppId:appId
+           roomId:roomId
+         anchorId:anchorId
+     effectUserId:effectUserId
+  userSigProvider:^NSString *(NSString *userId) {
+      return cachedSigFor(userId);   // short-lived signature from your business server
+  }];
+
+TCloudEffectOptions *options = [[TCloudEffectOptions alloc]
+    initWithRtcInfo:rtc
+           imageUrl:@"https://example.com/ref.png"
+        editingType:TCloudEffectEditingTypeVirtualTryon
+    moderationLevel:TCloudEffectModerationLevelStrict];
+options.region = TCloudEffectRegionGlobal; // optional: defaults to TCloudEffectRegionCN (mainland China); must set Global explicitly for overseas services
+
+// create only assembles; set listeners/logging first, then start
+self.client = [TCloudEffect createEffectClient:options];
+[self.client setOnErrorListener:^(NSString *message, TCloudEffectError *error) {
+    NSLog(@"[effect] %@ %ld", message, (long)error.code);
+}];
+[self.client setOnStateChangeListener:^(TCloudEffectTaskState state) {
+    if (state == TCloudEffectTaskStateActive) {
+        // live (billing start): subscribe to the effect picture
+        [self subscribeEffect:self.client.getEffectUserId()];
+    }
+}];
+[self.client start];
+```
+
+> **Important**
+> Going live is **asynchronous and not immediate**: the service must initialize the effect
+> pipeline first. During that time `onStateChangeListener` first reports
+> `TCloudEffectTaskStateInitializing`, which is normal.
+
+#### 4.2.3 Subscribing to the effect picture
+
+```objc
+// ① Listen for the "remote video available" event and subscribe when it matches
+//    the effect picture identity.
+// ② Also subscribe once after creation succeeds.
+//
+// The effect picture is an ordinary room user: it does **not** appear in the user list or in
+// room entry/exit events, so it can only be discovered through the remote video event —
+// and since you joined first, that event may have fired before you registered the listener.
+// The exact subscribe call comes from the RTC SDK you use.
+```
+
+#### 4.2.4 Switching effects
+
+```objc
+TCloudEffectUpdateResult result = [client updateEffect:newImageUrl
+                                                       editingType:TCloudEffectEditingTypeStyleTransfer];
+switch (result) {
+    case TCloudEffectUpdateResultAccepted: break;   // request sent
+    case TCloudEffectUpdateResultNotReady: break;   // not live yet — queue and retry
+    case TCloudEffectUpdateResultRejected: break;   // local validation failed
+    case TCloudEffectUpdateResultReleased: break;   // task already ended
+}
+```
+
+> **Important**
+> `TCloudEffectUpdateResultAccepted` only means the request was accepted. The switch result is
+> not reported through a separate callback; failures are reported through
+> `setOnErrorListener:`. Do not resend just because no receipt arrived — that triggers the
+> switch twice. The switch has taken effect when **the picture changes**.
+
+#### 4.2.5 Ending a task
+
+```objc
+[client stop];
+// the stop request has been sent; completion = onStateChangeListener receives Ended
+```
+
+## 5. Main interfaces
+
+| Interface | Description |
+|---|---|
+| `+[TCloudEffectRealtime createRealtimeClient:]` | Realtime: camera + microphone → AI video/audio |
+| `+[TCloudEffect createEffectClient:]` | Creates an effect task |
+| `-[TCloudEffectClient updateEffect:editingType:]` | Switches the reference image and capability |
+| `-[TCloudEffectClient stop]` | Sends the stop request (idempotent); completion = `Ended` |
+
+**Read-only properties of `TCloudEffectClient`**
+
+| Property | Description |
+|---|---|
+| `taskId` | Task identifier, an opaque string |
+| `effectUserId` | Identity of the effect picture inside the room |
+| `remainingSeconds` | Seconds remaining; `0` before the task goes live, which does **not** mean there is no limit |
+
+State and error come only from callbacks: `onStateChangeListener` and `onErrorListener`. The error
+object is a `TCloudEffectError` (subclasses `NSError`): read `error.code` / `error.isRetryable` /
+`error.detail` directly.
+
+---
+
+## 6. Best practices
+
+### 6.1 Lifetime of the userSig
+
+- The userSig authenticates **every request**, not just the one that creates the task.
+- **You must** supply a provider block through `rtc.userSigProvider` (static userSig properties
+  are no longer accepted); the SDK calls it once before each request. Return a **short-lived**
+  signature (5–10 minutes recommended) from your business server, cached locally and refreshed
+  before expiry. Do not start network requests inside the block:
+
+```objc
+rtc.userSigProvider = ^NSString *(NSString *userId) {
+    return cachedSigFor(userId);   // return a cached value
+};
+```
+
+> **Important**
+> - It is called on the SDK's internal serial queue, **not the main thread**. Make it
+>   thread-safe and non-blocking.
+> - **Rotate the userSig before it expires.** Once it expires, keep-alive requests fail and
+>   the service automatically ends the task and stops billing; the only option then is to
+>   create a new task.
+
+### 6.2 Reference image
+
+| Form | Supported | Note |
+|---|---|---|
+| Public URL `https://…/ref.png` | Yes | **Recommended**; reusable across sessions |
+| `data:image/…;base64,…` | No | Inline images exceed the request body limit |
+| Local file or Photos asset | No | The service cannot reach a local address |
+
+### 6.3 Billing and ending
+
+- Billing starts when the task **goes live** (`TCloudEffectTaskStateActive`).
+- `stop:` is the only way to end a task and stop billing; it is idempotent.
+- If the app is reclaimed in the background or the process is killed, the SDK **cannot
+  guarantee** the stop request is delivered; the service ends the task and stops billing once
+  the keep-alive timeout elapses.
+- The task ends automatically when the per-session limit is reached (currently **5 minutes** by default) (`remainingSeconds`
+  reaches zero).
+
+### 6.4 Service region
+
+`TCloudEffectOptions.region` is optional and selects the service backend:
+
+- `TCloudEffectRegionCN` (default): the mainland China backend.
+- `TCloudEffectRegionGlobal`: the global backend.
+
+Use the default for mainland China; for overseas services you **must explicitly set** `TCloudEffectRegionGlobal` (otherwise the mainland China backend is used). The endpoint is
+built into the SDK — no extra configuration is needed.
+
+---
+
+## 7. Error codes
+
+| Code | Description | Suggested action |
+|---|---|---|
+| `INVALID_REQUEST` | Invalid parameters: missing required fields, bad format, unsupported `editingType`, invalid image URL | Fix the parameters and retry; do not retry the identical request |
+| `SIGNATURE_INVALID` | Authentication failed: the userSig is invalid or expired, or the device clock deviates too far | Check that `userSigProvider` returns a valid signature for the **host** identity and is not empty; check the device clock if needed |
+| `CONCURRENCY_LIMIT` | Too many concurrent tasks | End some tasks and retry |
+| `SESSION_NOT_FOUND` | The task does not exist; it may have ended or been reclaimed | Create a new task |
+| `RESOURCE_UNAVAILABLE` | The effect resource is temporarily unavailable | Retry later |
+| `SERVICE_UNAVAILABLE` | The service is temporarily unavailable. Every unrecognized error falls back to this code | Retry later |
+
+---
+
+## 8. FAQ
+
+| Symptom | Likely cause | What to do |
+|---|---|---|
+| Task closes automatically about 15 seconds after going live | No video uplink within 15 seconds after going live | Publish first, or start publishing within 15 s (4.2.1) |
+| Task created, but the effect picture never arrives | Subscribing to an identity other than `client.getEffectUserId()` | Check the identity and both discovery paths (4.2.3) |
+| The picture has black bars | Capture aspect ratio does not match the display area | Set the capture profile explicitly |
+| The effect stops mid-session | The userSig expired during the session | Renew it in advance inside `userSigProvider` (6.1) |
+| Switching effects has no effect | The task is not `TCloudEffectTaskStateActive` | Check the `updateEffect` result; if `NOT_READY`, queue and retry |
+
+---
+
+## 9. Changelog
+
+| Date | Version | Notes |
+|---|---|---|
+| 2026-11-26 | 1.4.1 | Docs: added the "Integration Modes and the Two Links" section, clarifying the responsibilities and hand-off between the control plane and the realtime link, with sequence diagrams for Mode A / Mode B. No interface or behavior changes. |
+| 2026-11-20 | 1.4.0 | Added the realtime pipeline: TRTC built in, input camera + microphone to render the AI-processed video + audio into `videoContainer`; the result audio is not played locally by default (to avoid echo); added `TCloudEffectRealtime`, `TCloudEffectVideoProfile` and error codes `CAMERA_PERMISSION_DENIED` / `MEDIA_ERROR`; **breaking change**: removed the static `anchorUserSig` / `effectUserSig` fields and setters — a short-lived signature must now be supplied through `userSigProvider`; control-plane envelope auth now uses `effectUserId` (host signatures no longer leave the client); added Android / iOS external input `createExternalInput` (custom capture).; added result-stream listener `setResultStreamListener` (video/audio; disables auto-rendering) |
+| 2026-11-17 | 1.3.0 | Diagnostics: task logs carry a `[taskId=…]` prefix; failure logs include the error code and RequestId; `setLogger` now receives task-layer logs as well. |
+| 2026-11-10 | 1.2.0-beta | Beta release: create, switch and end effect tasks, with unified state, error-code and update-result enums. |
+| 2026-10-22 | 1.0.0 | First release |

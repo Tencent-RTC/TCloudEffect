@@ -1,0 +1,56 @@
+plugins { id 'com.android.application' }
+
+/*
+ * 测试机免手输：把配置写进 demo 根目录的 `demo.properties`（**gitignore**），
+ * 构建时注入成 BuildConfig 默认值，页面打开即预填。
+ *
+ * ⚠️ 仅测试包：SecretKey 会被编进 APK，反编译可见。
+ */
+def demoProps = new Properties()
+def demoPropsFile = rootProject.file('demo.properties')
+if (demoPropsFile.exists()) {
+    demoPropsFile.withInputStream { demoProps.load(new InputStreamReader(it, "UTF-8")) }
+}
+def demoValue = { key, fallback = '' ->
+    def v = demoProps.getProperty(key)
+    if (v == null || v.trim().isEmpty()) v = fallback
+    return v.replace('\\', '\\\\').replace('"', '\\"')
+}
+
+android {
+    namespace 'com.tencent.cloudeffect.demo'
+    compileSdk 33
+
+    defaultConfig {
+        applicationId 'com.tencent.cloudeffect.demo'
+        minSdk 21
+        targetSdk 33
+        versionCode 1
+        versionName '1.0'
+
+        buildConfigField "String", "DEMO_APP_ID", "\"${demoValue('demo.appId')}\""
+        buildConfigField "String", "DEMO_SECRET_KEY", "\"${demoValue('demo.secretKey')}\""
+        buildConfigField "String", "DEMO_IMAGE_URL", "\"${demoValue('demo.imageUrl')}\""
+        buildConfigField "String", "DEMO_IMAGE_URL2", "\"${demoValue('demo.imageUrl2')}\""
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+
+dependencies {
+    /*
+     * ⚠️ 用**交付包里的 aar**，而不是 `project(':tcloudeffect')` ——
+     *    demo 的用途就是验证「客户拿到 aar 之后能不能接上」，所以必须按客户的方式引。
+     */
+    implementation fileTree(dir: 'libs', include: ['*.aar'])
+
+    // TRTC SDK：坐标在 gradle.properties 的 TRTC_SDK 里
+    implementation project.findProperty('TRTC_SDK')
+
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+}
+
+

@@ -1,0 +1,18 @@
+pluginManagement {
+    repositories { google(); mavenCentral(); gradlePluginPortal() }
+}
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+        /*
+         * ⚠️ TRTC SDK 不在 Maven Central 上，需要腾讯的仓库。
+         *    ⚠️ 注意是 **nexus/repository/maven-public**，不是 repository/maven/thirdparty：
+         *    后者对 LiteAVSDK_* 已经 404（demo3 里写的就是后者，所以那边现在也解析不到）。
+         */
+        maven { url 'https://mirrors.tencent.com/nexus/repository/maven-public' }
+    }
+}
+rootProject.name = 'TCloudEffectDemo'
+include ':app'

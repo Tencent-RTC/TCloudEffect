@@ -1,0 +1,6 @@
+# 测试机免手输配置。复制为 demo.properties（已被 gitignore）后重新构建。
+# ⚠️ 仅测试包：SecretKey 会被编进 APK。
+demo.appId=
+demo.secretKey=
+demo.imageUrl=
+demo.imageUrl2=
