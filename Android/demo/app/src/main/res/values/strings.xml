@@ -1,0 +1,38 @@
+<resources>
+    <string name="app_name">Cloud Effect Demo</string>
+    <string name="app_subtitle">Real-time cloud effect · publish and subscribe</string>
+
+    <string name="label_config">Connection</string>
+    <string name="btn_expand">Expand</string>
+    <string name="btn_collapse">Collapse</string>
+
+    <string name="hint_appid">SDKAppID</string>
+    <string name="hint_secret">SecretKey (local signing only)</string>
+    <string name="hint_image">Reference image public URL</string>
+
+    <string name="label_actions">Effect</string>
+    <string name="btn_start">Start</string>
+    <string name="btn_switch">Switch effect</string>
+    <string name="btn_stop">End</string>
+    <string name="hint_publish_first">The effect task is created only after publishing starts.</string>
+
+    <string name="placeholder_effect">Waiting for the effect video…</string>
+    <string name="placeholder_connecting">Connecting to the effect…</string>
+    <string name="state_idle">idle</string>
+    <string name="room_empty">room: -</string>
+    <string name="room_format">room: %1$s</string>
+    <string name="label_local">Local</string>
+    <string name="label_effect">Effect</string>
+
+    <string name="stats_empty">—</string>
+    <string name="stats_format">%1$dx%2$d @ %3$dfps\nlatency %4$dms</string>
+
+    <string name="toast_permission_required">Camera and microphone permissions are required</string>
+    <string name="toast_permission_missing">Permissions not granted yet</string>
+    <string name="toast_credentials_required">Enter SDKAppID, SecretKey and a reference image URL first</string>
+    <string name="toast_task_not_live">Task is not live yet</string>
+    <string name="toast_create_failed">Creation failed: invalid parameters</string>
+    <string name="toast_switched">Switched: %1$s</string>
+    <string name="check_external">Use external input (test pattern, no camera)</string>
+    <string name="check_result_tap">Listen to result frames (no auto render)</string>
+</resources>

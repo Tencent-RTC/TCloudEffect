@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title data-i18n="TCloudEffect · SDK 验证页">TCloudEffect · SDK 验证页</title>
+<link rel="stylesheet" href="./styles.css" />
+<script src="https://web.sdk.qcloud.com/trtc/webrtc/v5/dist/trtc.js"></script>
+<script>
+  // ⚠️ 直接双击打开（file://）时浏览器会拦掉模块脚本，页面一片空白且没有提示。
+  //    这里先标出来，让页面自己告诉用户该怎么跑。
+  if (location.protocol === 'file:') document.documentElement.classList.add('is-file')
+</script>
+</head>
+<body>
+<main>
+  <div class="toolbar">
+    <label for="langSwitch" data-i18n="界面语言">界面语言</label>
+    <select id="langSwitch">
+      <option value="zh">中文</option>
+      <option value="en">English</option>
+    </select>
+  </div>
+
+  <div class="file-notice">
+    <strong data-i18n="不能直接双击打开 index.html">不能直接双击打开 index.html</strong>
+    <p data-i18n="浏览器会拦截 file:// 下的模块脚本。请用自带的静态服务启动：">浏览器会拦截 file:// 下的模块脚本。请用自带的静态服务启动：</p>
+    <pre>cd demo
+node serve.mjs</pre>
+    <p data-i18n="然后访问 http://localhost:5183/demo/index.html。（在 SDK 仓库里则执行 node scripts/serve-demo.mjs。）">然后访问 http://localhost:5183/demo/index.html。（在 SDK 仓库里则执行 node scripts/serve-demo.mjs。）</p>
+  </div>
+
+  <h1 data-i18n="TCloudEffect · SDK 验证页">TCloudEffect · SDK 验证页</h1>
+  <p class="hint" data-i18n="接入流程：填 TRTC 身份 + 参考图并注入 TRTC 模块 → createCameraInput 采集本地 → start() 跑链路 → getResultStream() 输出 AI 结果 → stop() 结束。进房 / 推流 / 建任务 / 订阅全由 TCloudEffectRealtime 内部完成；两把 userSig（主播 / 合成结果）仍由本页在浏览器里本地签出，密钥不离开页面。">
+    接入流程：填 TRTC 身份 + 参考图并注入 TRTC 模块 → createCameraInput 采集本地 →
+    start() 跑链路 → getResultStream() 输出 AI 结果 → stop() 结束。
+    进房 / 推流 / 建任务 / 订阅全由 TCloudEffectRealtime 内部完成；
+    两把 userSig（主播 / 合成结果）仍由本页在浏览器里本地签出，密钥不离开页面。
+  </p>
+
+  <div class="layout">
+    <section class="card">
+      <label for="appId">TRTC App ID</label>
+      <input id="appId" inputmode="numeric" placeholder="1400000001" spellcheck="false" />
+
+      <label for="secret" class="danger-label" data-i18n="TRTC SDK SecretKey（仅本地验证，禁止用于生产）">TRTC SDK SecretKey（仅本地验证，禁止用于生产）</label>
+      <input id="secret" type="password" autocomplete="off" spellcheck="false" />
+      <div class="field-hint danger-hint" data-i18n="⚠️ 生产环境必须由业务服务器签发 userSig，禁止把 Secret 放进浏览器。">⚠️ 生产环境必须由业务服务器签发 userSig，禁止把 Secret 放进浏览器。</div>
+
+      <label for="roomId" data-i18n="房间号">房间号</label>
+      <input id="roomId" spellcheck="false" />
+      <div class="field-hint" data-i18n="自动生成。数字与字符串是两个不同的房间，这里统一按字符串。">自动生成。数字与字符串是两个不同的房间，这里统一按字符串。</div>
+
+      <label for="imageUrl" data-i18n="参考图 URL">参考图 URL</label>
+      <input id="imageUrl" placeholder="https://example.com/style.png" spellcheck="false" />
+
+      <label for="region" data-i18n="服务区域">服务区域</label>
+      <select id="region">
+        <option value="0" data-i18n="中国大陆（默认）">中国大陆（默认）</option>
+        <option value="1" data-i18n="全球（海外）">全球（海外）</option>
+      </select>
+      <div class="field-hint" data-i18n="海外客户必须显式切换为「全球」；不切换会走中国大陆后端。">海外客户必须显式切换为「全球」；不切换会走中国大陆后端。</div>
+
+      <label for="editingType" data-i18n="编辑场景">编辑场景</label>
+      <select id="editingType">
+        <option value="1" data-i18n="风格迁移">风格迁移</option>
+        <option value="2" data-i18n="虚拟试穿">虚拟试穿</option>
+        <option value="3" selected data-i18n="主体替换">主体替换</option>
+        <option value="4" data-i18n="背景替换">背景替换</option>
+      </select>
+
+      <div class="actions">
+        <button id="joinBtn" type="button" data-i18n="创建并连接">创建并连接</button>
+        <button id="hangupBtn" type="button" class="danger" disabled data-i18n="挂断">挂断</button>
+        <button id="clearBtn" type="button" class="secondary full" data-i18n="清空日志">清空日志</button>
+      </div>
+
+      <div class="status-row">
+        <span id="apiStatus" class="pill warn" data-i18n="特效 idle">特效 idle</span>
+        <span id="rtcStatus" class="pill warn">RTC idle</span>
+      </div>
+
+      <div id="mediaNotice" class="notice"></div>
+
+      <label data-i18n="任务">任务</label>
+      <pre id="sessionData" class="session">尚未建任务</pre>
+    </section>
+
+    <section class="card">
+      <div class="video-grid">
+        <div class="video-box">
+          <div class="video-title" data-i18n="本地预览（编辑输入）">本地预览（编辑输入）</div>
+          <div id="localStage" class="video-stage"></div>
+        </div>
+        <div class="video-box">
+          <div class="video-title" data-i18n="实时合成结果">实时合成结果</div>
+          <div id="remoteStage" class="video-stage"></div>
+        </div>
+      </div>
+      <h2 data-i18n="事件日志">事件日志</h2>
+      <pre id="eventLog" class="log"></pre>
+    </section>
+  </div>
+</main>
+
+<script type="module" src="./app.bundle.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+English | [简体中文](./DOWNLOAD.md)
+
+# Cloud Effect SDK
+
+[Click here](https://mediacloud-76607.gzc.vod.tencent-cloud.com/cloudeffect/download/TCloudEffect/latest/TCloudEffect_Web_Latest.zip) to download the latest SDK.

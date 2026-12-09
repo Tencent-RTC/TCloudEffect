@@ -1,0 +1,36 @@
+# 本目录只忽略“编译中间产物 / VS 本地文件”，demo 的依赖与源码一律入库。
+# 注意：原来的 `sdk/` 规则会把整个 SDK 目录（头文件 + 导入库 + 运行时 DLL）一起忽略，
+# 导致 clone 下来无法编译/运行 demo，已改为按产物类型精确忽略，见文末说明。
+
+# ---- 构建产物（工程直接建在 demo\ 下，输出到 demo\x64\<Config>\） ----
+x64/
+Debug/
+Release/
+*.tlog
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.idb
+
+# ---- Visual Studio 本地文件 ----
+.vs/
+*.user
+*.suo
+*.aps
+*.sdf
+*.opensdf
+*.VC.db
+*.VC.opendb
+ipch/
+
+# ---- 说明：sdk/ 目录需要入库 ----
+# sdk/ 随 demo 一起分发（TRTC 头文件/导入库/DLL、云特效 SDK 的 include + lib），
+# 它是 demo 的直接编译与运行依赖，不再整体忽略。
+# 上层 .gitignore 中的 *.dll / *.lib 规则在这里放开，仅对 SDK 依赖生效：
+!sdk/**/*.dll
+!sdk/**/*.lib
+
+# ---- 云特效 SDK 的 lib 随 demo 分发 ----
+# sdk\tcloud_effect\lib\ 下的 tcloud_effect_static.lib / tcloud_effect.lib 是 demo 的
+# 直接链接依赖，随本目录一起入库。
