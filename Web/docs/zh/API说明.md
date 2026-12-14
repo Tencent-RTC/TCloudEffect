@@ -1,20 +1,20 @@
-# 云特效 Web SDK · 接口文档
+# 实时视频编辑 Web SDK · 接口文档
 
 > **最近更新时间**：2026-11-26　　**SDK 版本**：1.4.1　　**适用**：Web（浏览器）
 
-本文描述云特效 Web SDK 的对外接口、参数、返回值、状态与错误码。
+本文描述实时视频编辑 Web SDK 的对外接口、参数、返回值、状态与错误码。
 接入流程与注意事项详见**集成文档**（`集成文档.md`）。
 
 ---
 
 ## 1. 接口概览
 
-SDK 提供两个入口：**实时链路**（高层，SDK 内置 RTC，推荐）与**控制面**（低层，自行接 RTC）。
+SDK 提供两个入口：**内置链路接入**（高层，SDK 内置 RTC，推荐）与**自建链路接入**（低层，自行接 RTC）。
 
 | 接口 / 对象 | 说明 |
 |---|---|
-| `TCloudEffectRealtime.createRealtimeClient(options)` | **实时链路**：输入摄像头 + 麦克风，AI 处理后的视频 + 音频渲染到 `videoContainer`（见第 9 节） |
-| `TCloudEffect.createEffectClient(options)` | **控制面**：创建特效任务，返回特效任务客户端对象（见第 3 节） |
+| `TCloudEffectRealtime.createRealtimeClient(options)` | **内置链路接入**：输入摄像头 + 麦克风，AI 处理后的视频 + 音频渲染到 `videoContainer`（见第 9 节） |
+| `TCloudEffect.createEffectClient(options)` | **自建链路接入**：创建特效任务，返回特效任务客户端对象（见第 3 节） |
 | `client.start()` | 启动建流 |
 | `client.updateEffect(params)` | 切换参考图与特效类型 |
 | `client.stop()` | 结束特效任务并停止计费 |
@@ -47,11 +47,9 @@ import {
 
 ### 3.1 功能说明
 
-创建一个特效任务。`options` 必须是 `TCloudEffectOptions` 实例，`options.rtcInfo` 必须是
-`TCloudEffectRtcInfo` 实例；传入普通对象会抛出 `TypeError`。
+创建一个特效任务。`options` 必须是 `TCloudEffectOptions` 实例，`options.rtcInfo` 必须是 `TCloudEffectRtcInfo` 实例；传入普通对象会抛出 `TypeError`。
 
-该接口同步返回尚未启动的 `TCloudEffectClient`（`state === TCloudEffectTaskState.IDLE`），
-仅完成参数校验与对象装配，不会发起请求。创建完成后按以下顺序启动：
+该接口同步返回尚未启动的 `TCloudEffectClient`（`state === TCloudEffectTaskState.IDLE`），仅完成参数校验与对象装配，不会发起请求。创建完成后按以下顺序启动：
 
 1. `client.setOnErrorListener(...)` / `client.setOnStateChangeListener(...)` / `client.setLogger(...)`（可选）
 2. `client.start()`
@@ -95,8 +93,7 @@ import {
 | `effectUserId` | string | 是 | 特效画面在房间中的用户身份，由您自行指定，订阅该身份可获得特效画面 |
 | `userSigProvider` | function | 是 | userSig 的现取来源，见 [3.3.1](#331-usersigprovider) |
 
-以上属性可在构造时一次传入，也可通过同名 setter 逐个设置，setter 返回 rtcInfo 本身，
-支持链式调用。
+以上属性可在构造时一次传入，也可通过同名 setter 逐个设置，setter 返回 rtcInfo 本身，支持链式调用。
 
 **说明**：`roomId`、`anchorId`、`effectUserId` 仅支持字母、数字、下划线与连字符，
 长度不超过 32 个字符。**SDK 不再接受静态 userSig 字段**：长有效期 bearer 凭证一旦
@@ -114,7 +111,7 @@ import {
 **每个请求**发出前被调用一次，按入参 `userId` 区分身份：
 
 - `effectUserId` —— 每个请求信封的鉴权身份，同时用于建流时的 `RtcInfo.Token`
-- `anchorId` —— 仅实时链路的本地 TRTC 进房使用；控制面只用它做 `RtcInfo.SubUserId`
+- `anchorId` —— 仅内置链路的本地 TRTC 进房使用；任务管理只用它做 `RtcInfo.SubUserId`
 
 > **注意**
 > - 返回值必须是非空字符串，否则该次请求以 `SIGNATURE_INVALID` 失败。
@@ -351,28 +348,25 @@ client.setOnErrorListener((message, error) => {
 | `TCloudEffectRegionName` | function | 服务区域数值 → 区域名 |
 | `TCloudEffectUpdateResultName` | function | 指令结果数值 → 名字 |
 | `TCloudEffectErrorCodeName` | function | 错误码数值 → 名字 |
-| `TCloudEffectRealtime` | class | 实时链路入口类（`TCloudEffectRealtime.createRealtimeClient(options)`），见第 9 节 |
-| `TCloudEffectRealtimeOptions` | class | 实时链路创建参数，见 9.2 |
-| `TCloudEffectRealtimeClient` | class | 实时链路客户端，见 9.3 |
+| `TCloudEffectRealtime` | class | 内置链路入口类（`TCloudEffectRealtime.createRealtimeClient(options)`），见第 9 节 |
+| `TCloudEffectRealtimeOptions` | class | 内置链路创建参数，见 9.2 |
+| `TCloudEffectRealtimeClient` | class | 内置链路客户端，见 9.3 |
 | `TCloudEffectRealtimeState` | enum | 实时状态枚举（数值），见 9.4 |
 | `TCloudEffectRealtimeStateName` | function | 实时状态数值 → 名字 |
 
 ---
 
-## 9. 实时链路 `TCloudEffectRealtime.createRealtimeClient(options)`
+## 9. 内置链路接入 `TCloudEffectRealtime.createRealtimeClient(options)`
 
 ### 9.1 功能说明
 
-实时链路是 SDK 提供的**高层入口**：您输入摄像头 + 麦克风，SDK 在内部完成进房、推流、
-创建特效任务、订阅特效画面，并把 AI 处理后的**视频 + 音频**渲染到您提供的容器。
-接入方无需直接对接 RTC。
+内置链路接入是 SDK 提供的**高层入口**：您输入摄像头 + 麦克风，SDK 在内部完成进房、推流、创建特效任务、订阅特效画面，并把 AI 处理后的**视频 + 音频**渲染到您提供的容器。此方式接入时，无需额外对接 RTC。
 
-实时链路在内部**复用控制面**（第 3~7 节的 `TCloudEffect.createEffectClient`），两者共享同一套
-房间身份与参考图概念；区别只在于实时链路把「媒体面」也收进了 SDK。
+内置链路接入在内部复用**任务管理**（第 3~7 节的 `TCloudEffect.createEffectClient`），两者共享同一套房间身份与参考图概念；区别只在于内置链路接入把 **音视频链路** 也收进了 SDK。
 
 ### 9.2 `TCloudEffectRealtimeOptions`
 
-创建参数。字段与控制面 `TCloudEffectOptions` 一致，另多三个实时链路专用字段：
+创建参数。字段与任务管理 `TCloudEffectOptions` 一致，另多三个内置链路专用字段：
 
 | 方法 | 说明 |
 |---|---|
@@ -446,7 +440,7 @@ client.setOnErrorListener((message, error) => {
 
 ### 9.5 错误码
 
-实时链路在控制面错误码（第 7 节）基础上，新增两个媒体相关错误码：
+内置链路接入在任务管理错误码（第 7 节）基础上，新增两个媒体相关错误码：
 
 | 错误码 | 数值 | 说明 |
 |---|---|---|
@@ -498,14 +492,3 @@ rt.stop()
 ```
 
 ---
-
-## 10. 更新日志
-
-| 日期 | 版本 | 说明 |
-|---|---|---|
-| 2026-11-26 | 1.4.1 | 文档：新增「接入方式与两条链路」章节，明确控制面 / 实时链路的职责与交接点，补充方式 A / 方式 B 的接入时序图；未变更接口与行为。 |
-| 2026-11-20 | 1.4.0 | 新增实时链路入口 `TCloudEffectRealtime`：SDK 内置 TRTC，输入摄像头 + 麦克风即可把 AI 处理后的视频 + 音频渲染到 `videoContainer`；结果音频默认不在本地播放（音量置 0，避免回声）；采集与启动均为同步返回 client、成功看状态、失败走错误回调；新增 `TCloudEffectVideoProfile` 与错误码 `CAMERA_PERMISSION_DENIED`、`MEDIA_ERROR`；**破坏性变更**：删除静态 `anchorUserSig` / `effectUserSig` 字段与 setter，改为必须通过 `userSigProvider` 提供短时签名；控制面信封鉴权改用 `effectUserId`（主播签名不再上行）；新增结果流监听 `setResultStreamListener`（视频/音频；设置后停止自动渲染） |
-| 2026-11-17 | 1.3.0 | 诊断日志增强：任务日志统一带 TaskId 前缀，失败日志补充错误码与 RequestId；`setLogger` 现在能收到任务层的全部日志。 |
-| 2026-11-10 | 1.2.0-beta | Beta 测试版：提供特效任务的创建、切换与结束，以及统一的状态、错误码与指令结果枚举。 |
-| 2026-10-22 | 1.1.0 | 新增 `rtcInfo.userSigProvider`，支持 userSig 有效期短于单场时长时逐请求现取；错误码与第 7 节保持一致 |
-| 2026-10-20 | 1.0.0 | 首次发布 |

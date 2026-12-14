@@ -1,4 +1,4 @@
-# Cloud Effect SDK for iOS · API reference
+# Real-Time Editing SDK for iOS · API reference
 
 > **Last updated**: 2026-11-26　　**SDK version**: 1.4.1　　**Platform**: iOS 12.0 or later
 
@@ -11,8 +11,8 @@ codes of the SDK. For the integration flow and best practices, see `Integration.
 
 | Interface / object | Description |
 |---|---|
-| `+[TCloudEffectRealtime createRealtimeClient:]` | **Realtime**: input camera + microphone; the AI-processed video + audio is rendered into `videoContainer` (see section 10) |
-| `+[TCloudEffect createEffectClient:]` | **Control plane**: creates the task only; RTC is yours |
+| `+[TCloudEffectRealtime createRealtimeClient:]` | **Built-in link integration**: input camera + microphone; the AI-processed video + audio is rendered into `videoContainer` (see section 10) |
+| `+[TCloudEffect createEffectClient:]` | **Self-built link integration**: creates the task only; RTC is yours |
 | `-[TCloudEffectClient start]` | Starts stream creation |
 | `-[TCloudEffectClient updateEffect:editingType:]` | Switches the reference image and capability |
 | `-[TCloudEffectClient stop]` | Sends the stop request and stops billing |
@@ -107,7 +107,7 @@ Use it when the userSig is signed by your own server with a short lifetime. It i
 **before every request** and receives the identity as `userId`:
 
 - `effectUserId` — the authentication identity of every request envelope, and the effect identity used for `RtcInfo.Token` at task creation
-- `anchorId` — used only by the realtime pipeline to join the RTC room; the control plane uses it only as `RtcInfo.SubUserId`
+- `anchorId` — used only by the built-in link to join the RTC room; task management uses it only as `RtcInfo.SubUserId`
 
 > **Important**
 > - It is called on the SDK's internal serial queue, **not the main thread**. Make it
@@ -350,11 +350,11 @@ reported as `SERVICE_UNAVAILABLE`.
 
 ### 10.1 Description
 
-Realtime is the high-level entry point: you provide a camera + microphone, and the SDK internally
+Built-in link integration is the high-level entry point: you provide a camera + microphone, and the SDK internally
 joins the room, publishes, creates the effect task, subscribes to the effect picture, and renders
 the AI-processed **video + audio** into the containers you provide. You do not need to touch TRTC.
 
-Realtime internally reuses the **control plane** (`+[TCloudEffect createEffectClient:]`, sections
+Built-in link integration internally reuses **task management** (`+[TCloudEffect createEffectClient:]`, sections
 3–7); the two share the same room identities and reference-image concepts.
 
 ### 10.2 `TCloudEffectRealtimeOptions`
@@ -392,7 +392,7 @@ Realtime internally reuses the **control plane** (`+[TCloudEffect createEffectCl
 | `logger` | Diagnostic logging |
 | `state` / `getState` | Current realtime state snapshot |
 | `effectUserId` / `getEffectUserId` | Identity of the effect picture in the room |
-| `taskId` / `getTaskId`, `remainingSeconds` / `getRemainingSeconds` | Control-plane task id / seconds remaining (empty / 0 before creation) |
+| `taskId` / `getTaskId`, `remainingSeconds` / `getRemainingSeconds` | Task id / seconds remaining (empty / 0 before creation) |
 
 `TCloudEffectVideoProfile` carries `width` / `height` / `frameRate` / `bitrate` (kbps).
 ⚠️ TRTC only accepts fixed resolution tiers; the SDK maps `width` / `height` to the closest tier.
@@ -471,7 +471,7 @@ id<TCloudEffectResultStreamListener> listener = ...;
 - **The result audio is not played locally by default**: after subscribing, the SDK sets the remote
   volume to 0 so the host does not hear their own delayed voice (echo). Capture and publishing are
   unaffected; the SDK does not expose a switch.
-- Realtime requires the host to declare `TXLiteAVSDK_TRTC` in its Podfile (the SDK does not bundle it).
+- Built-in link integration requires the host to declare `TXLiteAVSDK_TRTC` in its Podfile (the SDK does not bundle it).
 
 ### 10.6 Example
 

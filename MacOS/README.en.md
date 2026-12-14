@@ -1,8 +1,8 @@
 English | [简体中文](./README.md)
 
-# Cloud Effect SDK · macOS
+# Real-Time Editing SDK · macOS
 
-Cloud Effect processes real-time audio/video frames in the cloud with AI, produces a separate
+The Real-Time Editing SDK processes real-time audio/video frames in the cloud with AI, produces a separate
 **effect stream**, and publishes it into your RTC room under its own identity so your app can
 subscribe and render it. Supported effects: style transfer, virtual try-on, subject replacement,
 and background replacement.
@@ -17,7 +17,7 @@ MacOS/
 ├── demo/              AppKit sample project (CMake)
 │   ├── src/           UI, session orchestration, TRTC, SDK wrapper
 │   ├── common/        Signing and scene catalog shared with the Windows demo
-│   ├── sdk/           Bundled Cloud Effect SDK + TRTC (downloaded by script, not committed)
+│   ├── sdk/           Bundled Real-Time Editing SDK + TRTC (downloaded by script, not committed)
 │   └── scripts/       Build and dependency scripts
 ├── docs/
 │   ├── zh/            Integration and API docs (Chinese)

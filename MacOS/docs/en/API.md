@@ -1,11 +1,11 @@
-# Cloud Effect SDK (C/C++) · API reference
+# Real-Time Editing SDK (C/C++) · API reference
 
-> **Last updated**: 2026-11-26　　**SDK version**: 1.4.1　　**Platform**: Windows 7 SP1 or later / macOS 11.0 or later (C++17)
+> **Last updated**: 2026-11-26　　**SDK version**: 1.4.1　　**Platform**: macOS 11.0 or later (C++17)
 
 This document describes the public interfaces, parameters, return values, states, and error
-codes of the Windows / macOS SDK. The **primary interface on desktop is C++** (section 2); the
+codes of the macOS SDK. The **primary interface on desktop is C++** (section 2); the
 C ABI (`tcloud_effect.h`) is a thin wrapper over it for OBS plugins / pure C hosts
-(sections 3–8). **The realtime link (Mode A)** is the second C++ entry point, static library only —
+(sections 3–8). **The built-in link integration (Mode A)** is the second C++ entry point, static library only —
 see section 9. For the integration flow and best practices, see `Integration.md`.
 
 > Enum values, the state machine, error codes and the threading model are identical on every
@@ -30,9 +30,9 @@ C++ primary interface (section 2):
 
 The C ABI compatibility layer (section 3 onwards) exposes the same capabilities as `tce_*`.
 
-Realtime link (Mode A, section 9, `tcloudeffect_realtime.hpp`): the SDK joins, publishes and
+Built-in link integration (Mode A, section 9, `tcloudeffect_realtime.hpp`): the SDK joins, publishes and
 subscribes by itself; you only push frames in and receive frames out. It is compiled into the
-**same static library** as the control plane and shares that implementation, so behaviour cannot
+**same static library** as task management and shares that implementation, so behaviour cannot
 drift.
 
 | Interface / object | Description |
@@ -48,19 +48,19 @@ drift.
 
 ## 2. Importing and the C++ primary interface
 
-Windows / macOS ship two headers and two delivery forms:
+macOS ships two headers and two delivery forms:
 
 | Header | Language | Linking | Exported surface |
 |---|---|---|---|
-| `tcloud_effect.hpp` | C++17 | **Static library**: `tcloud_effect_static.lib` / `libtcloud_effect.a` | `TCloudEffect*` classes (primary) |
-| `tcloud_effect.h` | C99 | DLL: `tcloud_effect.dll`; static linking also possible | `tce_*` C ABI (compatibility) |
+| `tcloud_effect.hpp` | C++17 | **Static library**: `libtcloud_effect.a` | `TCloudEffect*` classes (primary) |
+| `tcloud_effect.h` | C99 | Static library: `libtcloud_effect.a`; `libtcloud_effect.dylib` also works | `tce_*` C ABI (compatibility) |
 
-> ⚠️ The C++ interface is **only** available from the static library; the DLL exports only the
-> C ABI. Do not use this header with the DLL, and do not link the static library and the DLL
-> import library into the same host. The C++ interface requires the same toolchain and runtime
-> library as your application (MSVC `/MD` or `/MDd`; libc++ on macOS).
+> ⚠️ The C++ interface is **only** available from the static library; the dylib exports only the
+> C ABI. Do not use this header with the dylib, and do not link the static library and the dylib
+> into the same host. The C++ interface requires the same toolchain and runtime
+> library as your application (libc++ on macOS).
 
-The C++ interface mirrors the Web / Android / iOS control-plane API word for word. Sections 3–8
+The C++ interface mirrors the Web / Android / iOS task-management API word for word. Sections 3–8
 are the C ABI reference for pure C hosts (OBS plugins, etc.).
 
 ### 2.1 Creating: `TCloudEffect::createEffectClient(options)`
@@ -121,7 +121,7 @@ All setters return the object itself (fluent); matching `getXxx()` accessors exi
 > ⚠️ The provider is called before **every request** (keep-alive every 10 seconds). It must be
 > thread-safe, non-blocking and return a cached value. Returning an empty string fails that
 > request with `SIGNATURE_INVALID`. The signature your RTC layer needs for the host identity is
-> your own responsibility; the control plane only ever calls the provider with the effect
+> your own responsibility; task management only ever calls the provider with the effect
 > identity.
 
 ### 2.3 `TCloudEffectClient`
@@ -248,7 +248,7 @@ while it is in progress.
 **Note**: the service endpoint is built into the SDK and needs no configuration; use `region` to
 select the mainland China or global backend. Every request authenticates with the application ID
 and the **effect identity** (`effect_user_id`) plus its userSig; the host identity is no longer used
-for control-plane authentication.
+for task-management authentication.
 
 **Creation fails** (returns `NULL`) when: `struct_size` is too small; `app_id` is empty; `room_id` /
 `anchor_id` / `effect_user_id` are empty or malformed; `anchor_id` equals `effect_user_id`;
@@ -266,7 +266,7 @@ is invalid; `editing_type` is out of range or `UNSPECIFIED`.
 
 **Note**: `room_id`, `anchor_id`, and `effect_user_id` accept only letters, digits, underscore, and
 hyphen, up to 32 characters. There is exactly one source for userSigs: `user_sig_provider`, queried
-per `user_id` (the control plane only ever calls it with `effect_user_id`). The signature your RTC
+per `user_id` (task management only ever calls it with `effect_user_id`). The signature your RTC
 layer needs to join/publish as the host identity is your own responsibility.
 
 > **Important**
@@ -282,7 +282,7 @@ typedef const char* (TCE_CALL *tce_user_sig_provider)(void* user_data, const cha
 
 The **only** source of userSig. The SDK calls it once when creating the task and once **before
 every request** (the keep-alive ticks every 10 seconds). The `user_id` argument is the identity the
-request will use — the control plane always passes `effect_user_id`.
+request will use — task management always passes `effect_user_id`.
 
 > **Important**
 > - The implementation must be thread-safe: it is called on the SDK's internal thread, **not the
@@ -502,7 +502,7 @@ Destroys the handle and **blocks** until the internal worker thread has exited. 
 |---|---|---|
 | Blocking | No | Yes, up to `timeout_ms` |
 | Library code still running on return | Possibly, up to one request timeout | No, when it returns 1 |
-| Needed by | Ordinary exit on Windows | A host that `dlclose`s the library, e.g. an OBS plugin |
+| Needed by | — | A host that `dlclose`s the library, e.g. an OBS plugin |
 
 - Returns `1`: the worker thread is fully reclaimed and unloading the library is safe;
 - Returns `0`: the wait timed out and requests are still in flight. Do **not** unload the library
@@ -605,7 +605,7 @@ passes with the pointer.
 **Note**: the table lists the error codes this version may produce. Unrecognized server errors are
 mapped to `TCE_ERROR_SERVICE_UNAVAILABLE`. The enum also carries
 `TCE_ERROR_CAMERA_PERMISSION_DENIED` (`6`) and `TCE_ERROR_MEDIA_ERROR` (`7`), which belong to media /
-realtime paths and are **never produced by this control-plane SDK**; their values are kept identical
+realtime paths and are **never produced by this SDK's task-management interface**; their values are kept identical
 to the Web / Android / iOS contract.
 
 ---
@@ -637,14 +637,14 @@ to the Web / Android / iOS contract.
 
 ---
 
-## 9. Realtime link (Mode A)
+## 9. Built-in link integration (Mode A)
 
-Header `tcloudeffect_realtime.hpp`, naming identical to the control plane (global namespace,
+Header `tcloudeffect_realtime.hpp`, naming identical to task management (global namespace,
 `TCloudEffect` prefix). It mirrors the Android / iOS realtime API word for word, and the state
 enum values are a cross-platform contract.
 
 > **Static library only**; build with `-DTCE_WITH_TRTC=ON -DTRTC_ROOT=<TRTC SDK directory>`.
-> Without it the link compiles as a stub: the control plane keeps working and `start()` fails
+> Without it the link compiles as a stub: task management keeps working and `start()` fails
 > with `MEDIA_ERROR`.
 
 ### 9.1 Entry points
@@ -657,13 +657,13 @@ static const char* getVersion();               // e.g. "1.4.1"
 ```
 
 Creation is **synchronous**, only assembles, does not start, and triggers **no callbacks**.
-Validation matches the control plane: `appId` / `roomId` / `anchorId` / `effectUserId` are
+Validation matches task management: `appId` / `roomId` / `anchorId` / `effectUserId` are
 required, `anchorId ≠ effectUserId`, and `userSigProvider` must be present.
 
 ### 9.2 `TCloudEffectRealtimeOptions`
 
 The constructor **requires** a `TCloudEffectRtcInfo` (it carries `userSigProvider`, shared by the
-room and the control plane):
+room and task management):
 
 ```cpp
 TCloudEffectRealtimeOptions opt(rtc);          // the only required input
@@ -677,11 +677,11 @@ opt.setImageUrl("https://…/ref.png")           // empty = join and publish fir
 | Method | Default | Description |
 |---|---|---|
 | `setImageUrl(std::string)` | `""` | An empty string means no reference image is preset |
-| `setEditingType(...)` | `VIRTUAL_TRYON` | Same enum as the control plane |
+| `setEditingType(...)` | `VIRTUAL_TRYON` | Same enum as task management |
 | `setModerationLevel(...)` | `STRICT` | Only `STRICT` / `OFF` |
-| `setRegion(...)` | `CN` | Same as the control plane and Android / iOS; pass `GLOBAL` explicitly for overseas services |
+| `setRegion(...)` | `CN` | Same as task management and Android / iOS; pass `GLOBAL` explicitly for overseas services |
 | `setVideoProfile(...)` | `1280×720@24`, 1600 kbps | Publish parameters; `bitrate = 0` lets TRTC adapt |
-| `setCallbackDispatcher(...)` | unset | Same type as the control plane's `CallbackDispatcher`; when unset, callbacks run on the library's worker thread |
+| `setCallbackDispatcher(...)` | unset | Same type as task management's `CallbackDispatcher`; when unset, callbacks run on the library's worker thread |
 
 Read-only accessors: `getRtcInfo()` / `getImageUrl()` / `getEditingType()` /
 `getModerationLevel()` / `getRegion()` / `getVideoProfile()` / `getCallbackDispatcher()`.
@@ -716,7 +716,7 @@ TCloudEffectExternalInput createExternalInput(const TCloudEffectVideoProfile& pr
 | Method | Description |
 |---|---|
 | `setOnStateChangeListener(OnStateChangeListener)` | `void(TCloudEffectRealtimeState)` |
-| `setOnErrorListener(OnErrorListener)` | `void(const std::string& message, const TCloudEffectError&)`, same signature as the control plane |
+| `setOnErrorListener(OnErrorListener)` | `void(const std::string& message, const TCloudEffectError&)`, same signature as task management |
 | `setLogger(Logger)` | `void(const std::string&)`, in-library log lines |
 | `setResultStreamListener(TCloudEffectResultStreamListener)` | `{onVideoFrame, onAudioFrame}`; either field may be omitted, and with neither the link still runs but delivers nothing |
 
@@ -727,7 +727,7 @@ TCloudEffectExternalInput createExternalInput(const TCloudEffectVideoProfile& pr
 | `start(const TCloudEffectVideoProfile& = {})` | Asynchronous: join (`anchorId`) → wait for the first frame → publish → create task → subscribe `effectUserId` → `LIVE`. An explicit `profile` overrides the publish parameters |
 | `stop()` | Unsubscribe → end task (stop billing) → stop publishing → leave. Idempotent, non-blocking |
 | `destroy()` | Releases without waiting; no callback afterwards |
-| `destroyAndWait(int timeoutMs)` → `bool` | Releases and synchronously drains already-queued tasks (it pushes a fence task); **required before the host unloads the library**. ⚠️ `timeoutMs` is currently ignored and it **always returns `true`** — unlike the control plane's `TCloudEffectClient::destroyAndWait`, which really waits for the thread and returns `false` on timeout |
+| `destroyAndWait(int timeoutMs)` → `bool` | Releases and synchronously drains already-queued tasks (it pushes a fence task); **required before the host unloads the library**. ⚠️ `timeoutMs` is currently ignored and it **always returns `true`** — unlike task management's `TCloudEffectClient::destroyAndWait`, which really waits for the thread and returns `false` on timeout |
 
 **Data input**
 
@@ -747,7 +747,7 @@ TCloudEffectExternalInput createExternalInput(const TCloudEffectVideoProfile& pr
 
 | Method | Description |
 |---|---|
-| `getState()` | State snapshot (the realtime link **has** one, unlike the control plane) |
+| `getState()` | State snapshot (the built-in link **has** one, unlike task management) |
 | `getEffectUserId()` | Effect-picture identity (the library already subscribes to it) |
 | `getTaskId()` | Task identifier; `""` before the task exists |
 | `getRemainingSeconds()` | Seconds remaining; `0` before going live |
@@ -799,7 +799,7 @@ struct TCloudEffectVideoProfile { uint32_t width = 1280, height = 720, frameRate
 - `LIVE` only means the task is live and the subscription exists; it does **not** guarantee the
   first frame has reached the host.
 - Use `TCloudEffectRealtimeStateName(state)` for names (`"live"` etc., `""` when unknown).
-- It is **not** the control plane's `TCE_TASK_STATE_*` (7 states); do not map one onto the other.
+- It is **not** task management's `TCE_TASK_STATE_*` (7 states); do not map one onto the other.
 
 ### 9.7 Logging and errors
 
@@ -809,13 +809,13 @@ void TCloudEffectRealtimeSetLogSink(void (*sink)(int level, const char* message)
 // level: 0 = info, 1 = warn, 2 = error
 ```
 
-Error types and codes are shared with the control plane (`TCloudEffectError`, `TCE_ERROR_*`).
+Error types and codes are shared with task management (`TCloudEffectError`, `TCE_ERROR_*`).
 This link additionally produces `TCE_ERROR_MEDIA_ERROR` (publish/subscribe failures, and `start()`
 failing in a stub build).
 
-### 9.8 Differences from the control plane (cheat sheet)
+### 9.8 Differences from self-built link integration (cheat sheet)
 
-| | Realtime link (Mode A) | Control plane (Mode B) |
+| | Built-in link integration (Mode A) | Self-built link integration (Mode B) |
 |---|---|---|
 | Header | `tcloudeffect_realtime.hpp` | `tcloud_effect.hpp` / `.h` |
 | Who joins and publishes | The SDK | You |
@@ -823,7 +823,7 @@ failing in a stub build).
 | State snapshot | `getState()` exists | None in C++ (track it yourself) |
 | End task but stay in the room | `clearEffect()` | — |
 | TRTC at link time | Optional (falls back to a stub) | Not needed |
-| Delivery form | Static library only | Static library + dll/dylib (C ABI) |
+| Delivery form | Static library only | Static library + dylib (C ABI) |
 
 ---
 

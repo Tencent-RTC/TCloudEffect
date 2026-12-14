@@ -1,4 +1,4 @@
-# Cloud Effect SDK for Android · Delivery package
+# Real-Time Editing SDK for Android · Delivery package
 
 
 > Read this page first.
@@ -27,7 +27,7 @@ dependencies {
 }
 ```
 
-## Realtime also needs TRTC (host dependency)
+## Built-in link integration also needs TRTC (host dependency)
 
 `TCloudEffectRealtime` includes capture, room entry, publishing, task creation, subscription and
 rendering, but **the TRTC SDK is provided by the host** and is not bundled. Declare it in
@@ -43,12 +43,12 @@ Add the Tencent mirror to the repositories in `settings.gradle`:
 maven { url 'https://mirrors.tencent.com/nexus/repository/maven-public' }
 ```
 
-> The control plane (`TCloudEffect.createEffectClient`) does not need TRTC.
+> Self-built link integration (`TCloudEffect.createEffectClient`) does not need TRTC.
 
 ## In one call
 
 ```java
-// Realtime (recommended): camera + microphone → AI-processed video + audio
+// Built-in link integration (recommended): camera + microphone → AI-processed video + audio
 TCloudEffectRealtimeClient rt = TCloudEffectRealtime.createRealtimeClient(options);
 rt.setOnStateChangeListener(state -> {
     if (state == TCloudEffectRealtimeState.LIVE) { /* live = billing starts */ }
@@ -58,7 +58,7 @@ rt.createCameraInput(new TCloudEffectVideoProfile(1280, 720, 24, 1600)).start();
 ```
 
 ```java
-// Control plane: create the task only; RTC is yours
+// Self-built link integration: create the task only; RTC is yours
 TCloudEffectClient client = TCloudEffect.createEffectClient(options);
 client.setOnStateChangeListener(state -> {
     if (state == TCloudEffectTaskState.ACTIVE) { /* live = billing starts */ }

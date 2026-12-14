@@ -1,4 +1,4 @@
-# Cloud Effect SDK for iOS — Demo
+# Real-Time Editing SDK for iOS — Demo
 
 A self-contained iOS project that verifies the `sdk/TCloudEffect.xcframework` from this
 delivery package: publish the camera stream → create the effect task → subscribe.

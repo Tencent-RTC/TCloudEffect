@@ -1,10 +1,10 @@
-# 云特效 SDK（C/C++）· 接口文档
+# 实时视频编辑 SDK（C/C++）· 接口文档
 
 > **最近更新时间**：2026-11-26　　**SDK 版本**：1.4.1　　**适用**：Windows 7 SP1 及以上 / macOS 11.0 及以上（C++17）
 
-本文描述云特效 Windows / macOS SDK 的对外接口、参数、返回值、状态与错误码。
+本文描述实时视频编辑 Windows / macOS SDK 的对外接口、参数、返回值、状态与错误码。
 Windows / macOS 的**主接口是 C++ 类接口**（第 2 节）；C ABI（`tcloud_effect.h`）是它之上的
-薄包装，供 OBS 插件 / 纯 C 宿主使用（第 3–8 节）。**实时链路（方式 A）**是第二个 C++ 入口，
+薄包装，供 OBS 插件 / 纯 C 宿主使用（第 3–8 节）。**内置链路接入（方式 A）**是第二个 C++ 入口，
 只随静态库提供，见第 9 节。接入流程与注意事项详见**集成文档**。
 
 > 枚举数值、状态机、错误码、线程模型在所有平台完全一致；
@@ -28,12 +28,12 @@ C++ 主接口（第 2 节）：
 
 C ABI 兼容层（第 3 节起）提供同一组能力的 `tce_*` 函数。
 
-实时链路（方式 A，第 9 节，`tcloudeffect_realtime.hpp`）：SDK 自己进房、推流、订阅，接入方只喂帧、收帧。
-它与上面这套控制面**编在同一个静态库**里，共用同一份控制面实现，行为不会漂移。
+内置链路接入（方式 A，第 9 节，`tcloudeffect_realtime.hpp`）：SDK 自己进房、推流、订阅，接入方只喂帧、收帧。
+它与任务管理接口**编在同一个静态库**里，共用同一份实现，行为不会漂移。
 
 | 接口 / 对象 | 说明 |
 |---|---|
-| `TCloudEffectRealtime::createRealtimeClient(options)` | 创建实时链路客户端（只装配），参数非法抛 `TCloudEffectError` |
+| `TCloudEffectRealtime::createRealtimeClient(options)` | 创建内置链路客户端（只装配），参数非法抛 `TCloudEffectError` |
 | `TCloudEffectRealtimeClient::createExternalInput(profile, withAudio)` | 外部输入句柄：发布参数 + 是否向云端送音频 |
 | `TCloudEffectRealtimeClient::start()` / `stop()` | 启动（进房 → 建任务 → 订阅）/ 结束（停订阅 → 停任务 → 退房） |
 | `TCloudEffectExternalInput::pushVideoFrame` / `pushAudioFrame` | 喂帧；`client` 上有同名等价方法 |
@@ -56,7 +56,7 @@ Windows / macOS 提供两个头文件、两种交付形态：
 > C++ 接口要求静态链接时使用与应用程序相同的工具链与运行时库（MSVC `/MD` 或 `/MDd`，
 > macOS libc++）。
 
-C++ 接口与 Web / Android / iOS 的控制面逐字同名；第 3–8 节是 C ABI 兼容层的参考，
+C++ 接口与 Web / Android / iOS 的任务管理接口逐字同名；第 3–8 节是 C ABI 兼容层的参考，
 纯 C 宿主（OBS 插件等）按那几节接入即可。
 
 ### 2.1 创建：`TCloudEffect::createEffectClient(options)`
@@ -68,7 +68,7 @@ TCloudEffectRtcInfo rtc;
 rtc.setAppId(appId)
    .setRoomId(roomId)
    .setAnchorId(anchorId)                 // 主播身份（服务端拉流目标）
-   .setEffectUserId(effectUserId)         // 特效身份：订阅它拿画面；控制面也以它鉴权
+   .setEffectUserId(effectUserId)         // 特效身份：订阅它拿画面；任务管理也以它鉴权
    .setUserSigProvider([](const std::string& userId) {
        return sigCache.get(userId);       // 查缓存，不要在这里发网络请求
    });
@@ -109,12 +109,12 @@ std::unique_ptr<TCloudEffectClient> client =
 | `setAppId` | 是 | 实时音视频应用的 SDKAppID（数字字符串） |
 | `setRoomId` | 是 | 房间号，`[A-Za-z0-9_-]{1,32}` |
 | `setAnchorId` | 是 | 主播身份：服务端拉取该路流作为特效输入；必须与 `effectUserId` 不同 |
-| `setEffectUserId` | 是 | 特效画面身份：订阅它获得画面；**控制面请求也以该身份鉴权** |
+| `setEffectUserId` | 是 | 特效画面身份：订阅它获得画面；**任务管理请求也以该身份鉴权** |
 | `setUserSigProvider` | 是 | `std::function<std::string(const std::string&)>`，按 userId 现取签名 |
 
 > ⚠️ provider 在**每个请求**发出前都会被调用（保活每 10 秒一次），必须线程安全、不阻塞、
 > 返回缓存值。返回空串会让该请求以 `SIGNATURE_INVALID` 失败。
-> 主播身份进房/推流所需的签名由您的 RTC 层自行获取；控制面只会用特效身份调用 provider。
+> 主播身份进房/推流所需的签名由您的 RTC 层自行获取；任务管理只会用特效身份调用 provider。
 
 ### 2.3 `TCloudEffectClient`
 
@@ -235,7 +235,7 @@ TCE_API tce_client* TCE_CALL tce_client_create(const tce_options* options);
 
 **说明**：服务接入地址已内置在 SDK 中，无需配置；用 `region` 选择中国大陆或全球后端。
 每次请求使用 `rtc_info` 中的应用 ID 与**特效身份**（`effect_user_id`）及其 userSig 进行鉴权；
-主播身份不再用于控制面鉴权。
+主播身份不再用于任务管理鉴权。
 
 **创建失败的判定**（返回 `NULL` 的情形）：`struct_size` 不足；`app_id` 为空；`room_id` /
 `anchor_id` / `effect_user_id` 为空或不符合命名规则；`anchor_id` 与 `effect_user_id` 相同；
@@ -249,11 +249,11 @@ TCE_API tce_client* TCE_CALL tce_client_create(const tce_options* options);
 | `app_id` | `const char*` | 是 | 实时音视频应用的 SDKAppID（数字字符串） |
 | `room_id` | `const char*` | 是 | 房间号，需为字符串 |
 | `anchor_id` | `const char*` | 是 | 主播身份，即推流使用的用户身份。服务端拉取该路流作为特效处理输入 |
-| `effect_user_id` | `const char*` | 是 | 特效画面在房间中的用户身份，由您自行指定，订阅该身份可获得特效画面；**控制面请求也以该身份鉴权** |
+| `effect_user_id` | `const char*` | 是 | 特效画面在房间中的用户身份，由您自行指定，订阅该身份可获得特效画面；**任务管理请求也以该身份鉴权** |
 
 **说明**：`room_id`、`anchor_id`、`effect_user_id` 仅支持字母、数字、下划线与连字符，
 长度不超过 32 个字符。userSig 只有一条来源：`user_sig_provider`，按 `user_id` 现取
-（控制面只会用 `effect_user_id` 调用它）；主播身份进房/推流所需的签名由您的 RTC 层自行获取。
+（任务管理只会用 `effect_user_id` 调用它）；主播身份进房/推流所需的签名由您的 RTC 层自行获取。
 
 > **注意**
 > `anchor_id` 与 `effect_user_id` 应使用不同的身份值，且不可互换。若两者相同或互换，任务会
@@ -266,7 +266,7 @@ typedef const char* (TCE_CALL *tce_user_sig_provider)(void* user_data, const cha
 ```
 
 用于按需提供 userSig。它是**唯一的凭证来源**：SDK 会在创建任务时以及**每个请求**发出前
-各调用一次（保活请求每 10 秒一次），入参是请求将要使用的身份 —— 控制面固定传入
+各调用一次（保活请求每 10 秒一次），入参是请求将要使用的身份 —— 任务管理固定传入
 `effect_user_id`。
 
 > **注意**
@@ -566,7 +566,7 @@ typedef void (TCE_CALL *tce_post_fn)(void* user_data, tce_task_fn task, void* ta
 
 **说明**：当前版本可能产生的错误码为上表所列；未识别的服务端错误统一映射为
 `TCE_ERROR_SERVICE_UNAVAILABLE`。枚举中的 `TCE_ERROR_CAMERA_PERMISSION_DENIED`（`6`）与
-`TCE_ERROR_MEDIA_ERROR`（`7`）属于媒体 / 实时链路，**本控制面 SDK 不会产生**；保留数值是为了
+`TCE_ERROR_MEDIA_ERROR`（`7`）属于媒体 / 内置链路，**本 SDK 的任务管理接口不会产生**；保留数值是为了
 与 Web / Android / iOS 的错误码契约逐字一致。
 
 ---
@@ -598,13 +598,13 @@ typedef void (TCE_CALL *tce_post_fn)(void* user_data, tce_task_fn task, void* ta
 
 ---
 
-## 9. 实时链路（方式 A）
+## 9. 内置链路接入（方式 A）
 
-头文件 `tcloudeffect_realtime.hpp`，命名与控制面一致（全局命名空间、`TCloudEffect` 前缀）。
+头文件 `tcloudeffect_realtime.hpp`，命名与任务管理接口一致（全局命名空间、`TCloudEffect` 前缀）。
 与 Android / iOS 的 realtime 接口**同名同义**，状态枚举数值也是跨端契约。
 
 > 只在**静态库**里提供；构建时需要 `-DTCE_WITH_TRTC=ON -DTRTC_ROOT=<TRTC SDK 目录>`。
-> 未启用时编成 stub：控制面照常可用，`start()` 会以 `MEDIA_ERROR` 失败。
+> 未启用时编成 stub：任务管理照常可用，`start()` 会以 `MEDIA_ERROR` 失败。
 
 ### 9.1 入口
 
@@ -615,13 +615,13 @@ static std::unique_ptr<TCloudEffectRealtimeClient> createRealtimeClient(
 static const char* getVersion();               // 例如 "1.4.1"
 ```
 
-创建是**同步**的，只做装配、不启动，也**不触发任何回调**。校验规则与控制面一致：
+创建是**同步**的，只做装配、不启动，也**不触发任何回调**。校验规则与任务管理接口一致：
 `appId` / `roomId` / `anchorId` / `effectUserId` 必填、`anchorId ≠ effectUserId`、
 `userSigProvider` 必须存在。
 
 ### 9.2 `TCloudEffectRealtimeOptions`
 
-构造函数**必须**传入 `TCloudEffectRtcInfo`（它携带 `userSigProvider`，进房与控制面共用）：
+构造函数**必须**传入 `TCloudEffectRtcInfo`（它携带 `userSigProvider`，进房与任务管理共用）：
 
 ```cpp
 TCloudEffectRealtimeOptions opt(rtc);          // 唯一必填项
@@ -635,11 +635,11 @@ opt.setImageUrl("https://…/ref.png")           // 空 = 先只进房推流，�
 | 方法 | 默认值 | 说明 |
 |---|---|---|
 | `setImageUrl(std::string)` | `""` | 空串表示不预置参考图 |
-| `setEditingType(...)` | `VIRTUAL_TRYON` | 与控制面同名枚举 |
+| `setEditingType(...)` | `VIRTUAL_TRYON` | 与任务管理接口同名枚举 |
 | `setModerationLevel(...)` | `STRICT` | 只有 `STRICT` / `OFF` |
-| `setRegion(...)` | `CN` | 与控制面、Android / iOS 一致；海外业务显式传 `GLOBAL` |
+| `setRegion(...)` | `CN` | 与任务管理接口、Android / iOS 一致；海外业务显式传 `GLOBAL` |
 | `setVideoProfile(...)` | `1280×720@24`, 1600 kbps | 发布参数；`bitrate = 0` 交给 TRTC 自适应 |
-| `setCallbackDispatcher(...)` | 未设置 | 类型同控制面 `CallbackDispatcher`；不设时回调跑在库的工作线程 |
+| `setCallbackDispatcher(...)` | 未设置 | 类型同任务管理接口 `CallbackDispatcher`；不设时回调跑在库的工作线程 |
 
 `getRtcInfo()` / `getImageUrl()` / `getEditingType()` / `getModerationLevel()` / `getRegion()` /
 `getVideoProfile()` / `getCallbackDispatcher()` 为对应只读访问。
@@ -674,7 +674,7 @@ TCloudEffectExternalInput createExternalInput(const TCloudEffectVideoProfile& pr
 | 方法 | 说明 |
 |---|---|
 | `setOnStateChangeListener(OnStateChangeListener)` | `void(TCloudEffectRealtimeState)` |
-| `setOnErrorListener(OnErrorListener)` | `void(const std::string& message, const TCloudEffectError&)`，签名同控制面 |
+| `setOnErrorListener(OnErrorListener)` | `void(const std::string& message, const TCloudEffectError&)`，签名同任务管理接口 |
 | `setLogger(Logger)` | `void(const std::string&)`，库内日志 |
 | `setResultStreamListener(TCloudEffectResultStreamListener)` | `{onVideoFrame, onAudioFrame}`，两个字段可只设一个；都不设则链路仍跑，只是没有帧出来 |
 
@@ -685,7 +685,7 @@ TCloudEffectExternalInput createExternalInput(const TCloudEffectVideoProfile& pr
 | `start(const TCloudEffectVideoProfile& = {})` | 异步：进房（`anchorId`）→ 等首帧 → 开推 → 建任务 → 订阅 `effectUserId` → `LIVE`。显式传 `profile` 可覆盖发布参数 |
 | `stop()` | 停订阅 → 结束任务（停计费）→ 停推 → 退房。幂等、非阻塞 |
 | `destroy()` | 只释放，不等待；之后不再有任何回调 |
-| `destroyAndWait(int timeoutMs)` → `bool` | 释放，并同步等已排队的任务执行完（内部推一个栅栏任务）；**宿主卸载模块前必须调**。⚠️ `timeoutMs` 当前未生效，**恒返回 `true`**——与控制面的 `TCloudEffectClient::destroyAndWait` 不同（那个会真正等待线程、超时返回 `false`） |
+| `destroyAndWait(int timeoutMs)` → `bool` | 释放，并同步等已排队的任务执行完（内部推一个栅栏任务）；**宿主卸载模块前必须调**。⚠️ `timeoutMs` 当前未生效，**恒返回 `true`**——与任务管理的 `TCloudEffectClient::destroyAndWait` 不同（那个会真正等待线程、超时返回 `false`） |
 
 **数据入口**
 
@@ -705,7 +705,7 @@ TCloudEffectExternalInput createExternalInput(const TCloudEffectVideoProfile& pr
 
 | 方法 | 说明 |
 |---|---|
-| `getState()` | 状态快照（实时链路**有**快照，与控制面不同） |
+| `getState()` | 状态快照（内置链路**有**快照，与任务管理不同） |
 | `getEffectUserId()` | 特效画面身份（库内部已订阅它） |
 | `getTaskId()` | 任务标识；建任务前为 `""` |
 | `getRemainingSeconds()` | 剩余秒数；开播前为 `0` |
@@ -755,7 +755,7 @@ struct TCloudEffectVideoProfile { uint32_t width = 1280, height = 720, frameRate
 
 - `LIVE` 只表示任务开播且订阅已建立，**不保证第一帧已经到达**宿主。
 - 状态名用 `TCloudEffectRealtimeStateName(state)`（`"live"` 等，未知返回 `""`）。
-- 与控制面的 `TCE_TASK_STATE_*`（7 态）**不是同一个枚举**，不要互相映射。
+- 与任务管理的 `TCE_TASK_STATE_*`（7 态）**不是同一个枚举**，不要互相映射。
 
 ### 9.7 日志与错误
 
@@ -765,12 +765,12 @@ void TCloudEffectRealtimeSetLogSink(void (*sink)(int level, const char* message)
 // level: 0 = info, 1 = warn, 2 = error
 ```
 
-错误类型与错误码完全复用控制面（`TCloudEffectError`、`TCE_ERROR_*`），本链路额外会产生
+错误类型与错误码完全复用任务管理接口（`TCloudEffectError`、`TCE_ERROR_*`），本链路额外会产生
 `TCE_ERROR_MEDIA_ERROR`（推流/取流异常、stub 构建下 `start()` 失败）。
 
-### 9.8 与控制面的差异（速查）
+### 9.8 与自建链路接入的差异（速查）
 
-| | 实时链路（方式 A） | 控制面（方式 B） |
+| | 内置链路接入（方式 A） | 自建链路接入（方式 B） |
 |---|---|---|
 | 头文件 | `tcloudeffect_realtime.hpp` | `tcloud_effect.hpp` / `.h` |
 | 谁进房推流 | SDK | 接入方 |

@@ -1,8 +1,8 @@
-# Cloud Effect Web SDK · Integration Guide
+# Real-Time Editing Web SDK · Integration Guide
 
 > **Last updated**: 2026-11-26　　**SDK version**: 1.4.1　　**Platform**: Web (browser)
 
-This document is for **integrator developers**. It explains how to add cloud effects to your
+This document is for **integrator developers**. It explains how to add real-time editing to your
 own web page.
 
 Interface parameters, return values, states, and error codes are described in the
@@ -12,7 +12,7 @@ Interface parameters, return values, states, and error codes are described in th
 
 ## 1. Overview
 
-Cloud Effect processes a live video stream in the cloud and pushes the **effect picture** back
+The Real-Time Editing SDK processes a live video stream in the cloud and pushes the **effect picture** back
 into your real-time communication room under a separate identity, which you subscribe to and
 render yourself.
 
@@ -25,31 +25,7 @@ Four capabilities are available:
 | Subject replacement | `TCloudEffectEditingType.SUBJECT_REPLACEMENT` | Replaces the subject in the picture with the one from the reference image |
 | Background replacement | `TCloudEffectEditingType.BACKGROUND_REPLACEMENT` | Replaces the background with the reference image |
 
-### 1.1 Scope
-
-The SDK offers two integration modes:
-
-- **Realtime**: the SDK has RTC built in — input a camera + microphone and the AI-processed video +
-  audio is rendered into `videoContainer`, with no need to touch RTC yourself.
-- **Control plane**: the SDK handles only creating, switching, and ending an effect task; capture,
-  publishing, subscribing, and rendering are handled by your own RTC layer.
-
-The table below describes the **control-plane** mode. In realtime mode, joining, publishing, and
-subscribing are also handled by the SDK.
-
-| The SDK handles | The SDK does not handle |
-|---|---|
-| Creating the effect task, switching the reference image and effect type, ending the task | Joining a room, publishing, subscribing to and rendering video |
-| Task state, billing start and stop | Camera and microphone capture and management |
-| A single error callback | Any user interface (UI) |
-
-The SDK meets your room layer at exactly one point: **`client.effectUserId`**. The effect picture
-appears in your room under that identity; subscribe to it to receive the effect picture.
-
-The SDK does not include RTC capabilities. In the current version the service side connects
-through TRTC, and the examples use `trtc-sdk-v5`.
-
-### 1.2 Requirements
+### 1.1 Requirements
 
 | Item | Requirement |
 |---|---|
@@ -58,41 +34,68 @@ through TRTC, and the examples use `trtc-sdk-v5`.
 | Network | Public internet access is required; the reference image must be reachable by the service |
 | Device | Camera permission must be granted |
 
-### 1.3 Integration Modes and the Two Links
+### 1.2 Scope
 
-The cloud-effect SDK consists of two links:
+The SDK offers two integration modes:
 
-- **Control plane**: create, switch, and end effect tasks; maintain task state and billing.
-- **Realtime link**: capture, join the room, publish, subscribe to the effect picture, and render.
+- **Built-in link integration**: the SDK has TRTC built in — input a camera + microphone and the AI-processed video +
+  audio is rendered into `videoContainer`, with no need to integrate an RTC SDK yourself.
+- **Self-built link integration**: the SDK handles only creating, switching, and ending an effect task; capture,
+  publishing, subscribing, and rendering are handled by your own RTC capability (note: the current version only supports integration through the TRTC SDK).
 
-The control plane is always handled by the SDK. The realtime link has two integration modes:
+In built-in link mode, joining, publishing, and subscribing are also handled by the RTC built into the SDK.
+In self-built link mode, the SDK's scope is described in the table below:
 
-| Mode | Who owns the realtime link | When to use |
+| The Real-Time Editing SDK handles | The Real-Time Editing SDK does not handle |
+|---|---|
+| Creating the effect task, switching the reference image and effect type, ending the task | Joining a room, publishing, subscribing to and rendering video |
+| Task state, billing start and stop | Camera and microphone capture and management |
+| A single error callback | Any user interface (UI) |
+
+In self-built link mode, the SDK meets your room layer at exactly one point: **`client.effectUserId`**. The effect picture
+appears in your room under that identity; subscribe to it to receive the effect picture. The SDK does not bundle an RTC module; the RTC module is provided by the host and orchestrated by the SDK.
+
+In the current version the service side connects through TRTC, and the examples use `trtc-sdk-v5`.
+
+### 1.3 Integration Modes and Responsibilities
+
+The following breaks the capabilities down and describes how the integration modes differ for each one.
+
+The real-time editing capabilities fall into two modules:
+
+- **Task management**: create, switch, and end effect tasks; maintain task state and billing.
+- **Audio/video link**: capture, join the room, publish, subscribe to the effect picture, and render.
+
+Task management is always handled by the real-time editing SDK.
+
+The audio/video link has two integration modes, which differ as follows:
+
+| Mode | Who owns the audio/video link | When to use |
 |---|---|---|
-| **Mode A: realtime link** | The SDK's built-in RTC | You want an out-of-the-box integration |
-| **Mode B: control plane** | Your own TRTC | You already have an RTC stack |
+| **Mode A: built-in link integration** | The SDK's built-in RTC | You want an out-of-the-box integration |
+| **Mode B: self-built link integration** | Your own RTC | You already have an RTC stack |
 
 #### 1.3.1 Responsibilities and Hand-off
 
-| | Control plane | Realtime link |
+| | Task management | Audio/video link |
 |---|---|---|
 | What it does | Create, switch, and end effect tasks; maintain state and billing | Capture, join, publish, subscribe, render |
 | Credentials | `rtcInfo`: `appId` / `roomId` / `anchorId` / `effectUserId` + `userSig` | Same |
 | Mode A owned by | The SDK | The SDK's built-in RTC |
-| Mode B owned by | The SDK | Your TRTC |
+| Mode B owned by | The SDK | Your RTC |
 | Hand-off | `client.effectUserId` (Mode B subscribes to it) | Handled inside Mode A |
 
 `anchorId` is the host identity that publishes the input stream. `effectUserId` is the effect-picture
 identity that publishes after the task goes live. Both `userSig` values are issued by your business server.
 
-#### 1.3.2 Mode A: Realtime Link (Recommended)
+#### 1.3.2 Mode A: Built-in Link Integration (Recommended)
 
 Use `TCloudEffectRealtime`; the SDK handles capture, joining, publishing, task creation, subscription,
 and rendering internally. You only provide the input and the result container.
 
-#### 1.3.3 Mode B: Control Plane
+#### 1.3.3 Mode B: Self-Built Link Integration
 
-The SDK owns only the effect task. You join and publish with TRTC as `anchorId`, then subscribe to
+The SDK owns only the effect task. You join and publish as `anchorId` with your own business RTC, then subscribe to
 `client.effectUserId` after the task goes live. Joining, publishing, subscription, and rendering
 remain under your control.
 
@@ -105,14 +108,14 @@ remain under your control.
 
 #### 1.3.5 Integration Sequence
 
-##### Mode A: Realtime Link
+##### Mode A: Built-in Link Integration
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant App as Integrator app
     participant Server as Business server
-    participant SDK as Cloud Effect SDK
+    participant SDK as Real-Time Editing SDK
 
     App->>Server: Request userSig (anchorId / effectUserId)
     Server-->>App: userSig
@@ -125,15 +128,15 @@ sequenceDiagram
     App->>SDK: updateEffect / stop()
 ```
 
-##### Mode B: Control Plane
+##### Mode B: Self-Built Link Integration
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant App as Integrator app
     participant Server as Business server
-    participant SDK as Cloud Effect SDK
-    participant TRTC as TRTC SDK
+    participant SDK as Real-Time Editing SDK
+    participant TRTC as RTC SDK
 
     App->>Server: Request userSig (anchorId / effectUserId)
     Server-->>App: userSig
@@ -190,11 +193,11 @@ Or reference the single-file build directly:
 
 The SDK offers two integration modes:
 
-- **Realtime (recommended)**: RTC built in — input a camera + microphone and the AI-processed video +
+- **Built-in link integration (recommended)**: RTC built in — input a camera + microphone and the AI-processed video +
   audio is rendered into `videoContainer` (see 4.1).
-- **Control plane**: the SDK only handles the effect task; you join, publish, and subscribe with TRTC (see 4.2).
+- **Self-built link integration**: the SDK only handles the effect task; you join, publish, and subscribe with RTC (see 4.2).
 
-### 4.1 Quick start (realtime · recommended)
+### 4.1 Quick start (built-in link integration · recommended)
 
 ```js
 import TRTC from 'trtc-sdk-v5'
@@ -216,7 +219,7 @@ async function start({ appId, secret, roomId, imageUrl }) {
   // Short-lived signatures signed by your business server, refreshed before expiry
   const sigCache = new Map()
 
-  // Realtime: RTC is built in — join / publish / create / subscribe / render happen inside the SDK
+  // Built-in link integration: RTC is built in — join / publish / create / subscribe / render happen inside the SDK
   const rt = TCloudEffectRealtime.createRealtimeClient(new TCloudEffectRealtimeOptions({
     rtcInfo: new TCloudEffectRtcInfo({
       appId,
@@ -266,10 +269,9 @@ const { videoTrack, audioTrack } = mySource   // custom capture / canvas / scree
 rt.createExternalInput({ videoTrack, audioTrack }).start()  // audioTrack is optional
 ```
 
-### 4.2 Quick start (control plane)
+### 4.2 Quick start (self-built link integration)
 
-The example below connects to RTC directly and covers both the media plane (TRTC) and the control
-plane (Cloud Effect SDK).
+The example below uses your own RTC for the audio/video link; the Real-Time Editing SDK handles task management only. The current version can only be used together with TRTC.
 
 ```js
 import TRTC from 'trtc-sdk-v5'
@@ -368,7 +370,7 @@ trtc.destroy()                                          // releases the camera
 
 ## 5. Integration flow
 
-> The flow below applies to Mode B (control plane). In Mode A (realtime link), the SDK handles joining, publishing, and subscription internally.
+> The flow below applies to Mode B (self-built link integration). In Mode A (built-in link integration), the SDK handles joining, publishing, and subscription internally.
 
 ### 5.1 Steps
 
@@ -496,22 +498,11 @@ the SDK — no extra configuration is needed.
 
 | Term | Meaning |
 |---|---|
-| Effect task | One lifecycle unit of cloud effect processing. Billing starts when it is created and stops when it ends |
+| Effect task | One lifecycle unit of real-time editing. Billing starts when it is created and stops when it ends |
 | Host identity (`anchorId`) | The identity you publish under; the service pulls its stream as input |
 | Effect picture identity (`effectUserId`) | The identity of the effect result inside the room; subscribe to it to receive the picture |
 | Reference image | The image used to generate the effect; must be publicly reachable |
-| Control plane | Creating, switching, and ending the effect task |
-| Media plane | Capture, publishing, subscribing, and rendering of audio and video |
+| Task management | Creating, switching, and ending the effect task |
+| Audio/video link | Capture, publishing, subscribing, and rendering of audio and video |
 
 ---
-
-## 9. Changelog
-
-| Date | Version | Notes |
-|---|---|---|
-| 2026-11-26 | 1.4.1 | Docs: added the "Integration Modes and the Two Links" section, clarifying the responsibilities and hand-off between the control plane and the realtime link, with sequence diagrams for Mode A / Mode B. No interface or behavior changes. |
-| 2026-11-20 | 1.4.0 | Added the realtime integration mode: RTC built in, input camera + microphone to render the AI-processed video + audio into `videoContainer`; capture and start return the client synchronously; **breaking change**: removed the static `anchorUserSig` / `effectUserSig` fields and setters — a short-lived signature must now be supplied through `userSigProvider`; control-plane envelope auth now uses `effectUserId` (host signatures no longer leave the client); added result-stream listener `setResultStreamListener` (video/audio; disables auto-rendering) |
-| 2026-11-17 | 1.3.0 | Diagnostics: task logs carry a `[taskId=…]` prefix; failure logs include the error code and RequestId; `setLogger` now receives task-layer logs as well. |
-| 2026-11-10 | 1.2.0-beta | Beta release: create, switch and end effect tasks, with unified state, error-code and update-result enums. |
-| 2026-10-22 | 1.1.0 | Added `rtcInfo.userSigProvider` for fetching a userSig per request when its lifetime may be shorter than a session |
-| 2026-10-20 | 1.0.0 | First release |

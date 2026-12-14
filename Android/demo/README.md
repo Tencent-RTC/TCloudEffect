@@ -1,4 +1,4 @@
-# 云特效 Android Demo
+# 实时视频编辑 Android Demo
 
 本目录是可独立构建的 demo 工程，用来验证交付包里的 `sdk/tcloud-effect-android-release.aar`：
 先推流 → 后建流 → 再订阅。

@@ -1,15 +1,15 @@
-# Cloud Effect SDK for Android · Integration
+# Real-Time Editing SDK for Android · Integration
 
 > **SDK version**: 1.4.1　　**Platform**: Android (`minSdk 21`)
 
-This document is for developers integrating the cloud effect capability into an Android app.
+This document is for developers integrating the real-time editing capability into an Android app.
 For parameters, return values, states, and error codes, see `API.md`.
 
 ---
 
 ## 1. Overview
 
-Cloud effect processes your live audio/video picture in the cloud, produces one **effect
+Real-time editing processes your live audio/video picture in the cloud, produces one **effect
 picture**, and pushes it into your real-time communication room under a separate identity.
 You subscribe to that identity and render it.
 
@@ -26,19 +26,19 @@ Four capabilities are available:
 
 The SDK offers two entry points:
 
-- **Realtime (recommended)**: `TCloudEffectRealtime`. TRTC is built in; the SDK captures, joins,
+- **Built-in link integration (recommended)**: `TCloudEffectRealtime`. TRTC is built in; the SDK captures, joins,
   publishes, creates the task, subscribes and renders. You only provide the camera + microphone
   and render containers.
-- **Control plane**: `TCloudEffect`. The SDK only creates, switches, and ends effect tasks;
+- **Self-built link integration**: `TCloudEffect`. The SDK only creates, switches, and ends effect tasks;
   capture, publishing, subscribing, and rendering are done by your own RTC capability.
 
-| Realtime does | Control plane does |
+| Audio/video link does | Task management does |
 |---|---|
 | Capture, join, publish, subscribe, render | Create, switch, and end effect tasks |
 | Create the task; track state; start and stop billing | Track task state; start and stop billing |
 | Report errors through one callback | Report errors through one callback |
 
-The single point of contact with your room layer (control plane) is **`client.getEffectUserId()`**.
+The single point of contact between task management and your room layer is **`client.getEffectUserId()`**.
 The effect picture appears in your room under that identity; subscribe to it to receive it.
 
 TRTC is provided by the host (the SDK only declares `compileOnly`); any API-compatible version works.
@@ -53,23 +53,23 @@ TRTC is provided by the host (the SDK only declares `compileOnly`); any API-comp
 | Network | Public internet access; the reference image must be reachable by the service |
 | Third-party dependencies | **None** |
 
-### 1.3 Integration Modes and the Two Links
+### 1.3 Integration Modes and Responsibilities
 
-The cloud-effect SDK consists of two links:
+The real-time editing SDK consists of two parts:
 
-- **Control plane**: create, switch, and end effect tasks; maintain task state and billing.
-- **Realtime link**: capture, join the room, publish, subscribe to the effect picture, and render.
+- **Task management**: create, switch, and end effect tasks; maintain task state and billing.
+- **Audio/video link**: capture, join the room, publish, subscribe to the effect picture, and render.
 
-The control plane is always handled by the SDK. The realtime link has two integration modes:
+Task management is always handled by the SDK. The audio/video link has two integration modes:
 
-| Mode | Who owns the realtime link | When to use |
+| Mode | Who owns the audio/video link | When to use |
 |---|---|---|
-| **Mode A: realtime link** | The SDK's built-in RTC | You want an out-of-the-box integration |
-| **Mode B: control plane** | Your own TRTC | You already have an RTC stack |
+| **Mode A: built-in link integration** | The SDK's built-in RTC | You want an out-of-the-box integration |
+| **Mode B: self-built link integration** | Your own TRTC | You already have an RTC stack |
 
 #### 1.3.1 Responsibilities and Hand-off
 
-| | Control plane | Realtime link |
+| | Task management | Audio/video link |
 |---|---|---|
 | What it does | Create, switch, and end effect tasks; maintain state and billing | Capture, join, publish, subscribe, render |
 | Credentials | `rtcInfo`: `appId` / `roomId` / `anchorId` / `effectUserId` + `userSig` | Same |
@@ -80,12 +80,12 @@ The control plane is always handled by the SDK. The realtime link has two integr
 `anchorId` is the host identity that publishes the input stream. `effectUserId` is the effect-picture
 identity that publishes after the task goes live. Both `userSig` values are issued by your business server.
 
-#### 1.3.2 Mode A: Realtime Link (Recommended)
+#### 1.3.2 Mode A: Built-in Link Integration (Recommended)
 
 Use `TCloudEffectRealtime`; the SDK handles capture, joining, publishing, task creation, subscription,
 and rendering internally. You only provide the input and the result container.
 
-#### 1.3.3 Mode B: Control Plane
+#### 1.3.3 Mode B: Self-Built Link Integration
 
 The SDK owns only the effect task. You join and publish with TRTC as `anchorId`, then subscribe to
 `client.effectUserId` after the task goes live. Joining, publishing, subscription, and rendering
@@ -100,14 +100,14 @@ remain under your control.
 
 #### 1.3.5 Integration Sequence
 
-##### Mode A: Realtime Link
+##### Mode A: Built-in Link Integration
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant App as Integrator app
     participant Server as Business server
-    participant SDK as Cloud Effect SDK
+    participant SDK as Real-Time Editing SDK
 
     App->>Server: Request userSig (anchorId / effectUserId)
     Server-->>App: userSig
@@ -120,14 +120,14 @@ sequenceDiagram
     App->>SDK: updateEffect / stop()
 ```
 
-##### Mode B: Control Plane
+##### Mode B: Self-Built Link Integration
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant App as Integrator app
     participant Server as Business server
-    participant SDK as Cloud Effect SDK
+    participant SDK as Real-Time Editing SDK
     participant TRTC as TRTC SDK
 
     App->>Server: Request userSig (anchorId / effectUserId)
@@ -169,9 +169,9 @@ dependencies {
 
 ## 4. Quick start
 
-> See 1.3 for the responsibilities and choice between the two modes. The realtime link comes first, then the control plane.
+> See 1.3 for the responsibilities and choice between the two modes. Built-in link integration comes first, then self-built link integration.
 
-### 4.1 Quick start (realtime · recommended)
+### 4.1 Quick start (built-in link integration · recommended)
 
 If you do not want to wire RTC yourself, use `TCloudEffectRealtime`: camera + microphone in, the
 AI-processed video + audio rendered into the containers you provide.
@@ -213,7 +213,7 @@ frames; setting it stops auto-rendering. Frames are borrowed and invalid after t
 
 ---
 
-### 4.2 Quick start (control plane)
+### 4.2 Quick start (self-built link integration)
 
 #### 4.2.1 Order
 

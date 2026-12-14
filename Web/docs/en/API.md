@@ -1,21 +1,21 @@
-# Cloud Effect Web SDK · API Reference
+# Real-Time Editing Web SDK · API Reference
 
 > **Last updated**: 2026-11-26　　**SDK version**: 1.4.1　　**Platform**: Web (browser)
 
 This document describes the public interfaces, parameters, return values, states, and error
-codes of the Cloud Effect Web SDK. The integration flow and best practices are in the
+codes of the Real-Time Editing Web SDK. The integration flow and best practices are in the
 **Integration Guide** (`Integration.md`).
 
 ---
 
 ## 1. Interface summary
 
-The SDK offers two entry points: **realtime** (high-level, RTC built in, recommended) and **control plane** (low-level, you bring your own RTC).
+The SDK offers two entry points: **built-in link integration** (high-level, RTC built in, recommended) and **self-built link integration** (low-level, you bring your own RTC).
 
 | Interface / object | Description |
 |---|---|
-| `TCloudEffectRealtime.createRealtimeClient(options)` | **Realtime**: input camera + microphone; the AI-processed video + audio is rendered into `videoContainer` (see section 9) |
-| `TCloudEffect.createEffectClient(options)` | **Control plane**: creates an effect task and returns the task client (see section 3) |
+| `TCloudEffectRealtime.createRealtimeClient(options)` | **Built-in link integration**: input camera + microphone; the AI-processed video + audio is rendered into `videoContainer` (see section 9) |
+| `TCloudEffect.createEffectClient(options)` | **Self-built link integration**: creates an effect task and returns the task client (see section 3) |
 | `client.start()` | Starts stream creation |
 | `client.updateEffect(params)` | Switches the reference image and the effect type |
 | `client.stop()` | Ends the effect task and stops billing |
@@ -120,7 +120,7 @@ Use it when the userSig is signed by your own server with a short lifetime. It i
 **before every request** and receives the identity as `userId`:
 
 - `effectUserId` — the authentication identity of every request envelope, and the effect identity used for `RtcInfo.Token` at task creation
-- `anchorId` — used only by the realtime pipeline to join the RTC room; the control plane uses it only as `RtcInfo.SubUserId`
+- `anchorId` — used only by the built-in link to join the RTC room; task management uses it only as `RtcInfo.SubUserId`
 
 > **Important**
 > - It must return a non-empty string; otherwise the request fails with `SIGNATURE_INVALID`.
@@ -377,21 +377,21 @@ reported as `SERVICE_UNAVAILABLE`.
 
 ---
 
-## 9. Realtime — `TCloudEffectRealtime.createRealtimeClient(options)`
+## 9. Built-in link integration— `TCloudEffectRealtime.createRealtimeClient(options)`
 
 ### 9.1 Description
 
-Realtime is the high-level entry point: you provide a camera + microphone, and the SDK internally
+Built-in link integration is the high-level entry point: you provide a camera + microphone, and the SDK internally
 joins the room, publishes, creates the effect task, subscribes to the effect picture, and renders the
-AI-processed **video + audio** into the container you provide. You do not need to touch RTC directly.
+AI-processed **video + audio** into the container you provide. With this mode you do not need to integrate an RTC SDK yourself.
 
-Realtime internally reuses the **control plane** (`TCloudEffect.createEffectClient`, sections 3–7); the two
-share the same room identities and reference-image concepts. The only difference is that realtime also
-brings the media plane into the SDK.
+Built-in link integration internally reuses **task management** (`TCloudEffect.createEffectClient`, sections 3–7); the two
+share the same room identities and reference-image concepts. The only difference is that built-in link integration also
+brings the **audio/video link** into the SDK.
 
 ### 9.2 `TCloudEffectRealtimeOptions`
 
-Same fields as the control-plane `TCloudEffectOptions`, plus three realtime-only fields:
+Same fields as task management's `TCloudEffectOptions`, plus three realtime-only fields:
 
 | Method | Description |
 |---|---|
@@ -472,7 +472,7 @@ the session.
 
 ### 9.5 Error codes
 
-Realtime adds two media-related error codes on top of the control-plane codes (section 7):
+Built-in link integration adds two media-related error codes on top of the task-management error codes (section 7):
 
 | Error code | Value | Description |
 |---|---|---|
@@ -524,14 +524,3 @@ rt.stop()
 ```
 
 ---
-
-## 10. Changelog
-
-| Date | Version | Notes |
-|---|---|---|
-| 2026-11-26 | 1.4.1 | Docs: added the "Integration Modes and the Two Links" section, clarifying the responsibilities and hand-off between the control plane and the realtime link, with sequence diagrams for Mode A / Mode B. No interface or behavior changes. |
-| 2026-11-20 | 1.4.0 | Added the realtime entry `TCloudEffectRealtime`: RTC built in, input camera + microphone to render the AI-processed video + audio into `videoContainer`; the result audio is not played locally by default (volume set to 0 to avoid echo); capture and start return the client synchronously (observe state, errors via the listener); added `TCloudEffectVideoProfile` and error codes `CAMERA_PERMISSION_DENIED` / `MEDIA_ERROR`; **breaking change**: removed the static `anchorUserSig` / `effectUserSig` fields and setters — a short-lived signature must now be supplied through `userSigProvider`; control-plane envelope auth now uses `effectUserId` (host signatures no longer leave the client); added result-stream listener `setResultStreamListener` (video/audio; disables auto-rendering) |
-| 2026-11-17 | 1.3.0 | Diagnostics: task logs carry a `[taskId=…]` prefix; failure logs include the error code and RequestId; `setLogger` now receives task-layer logs as well. |
-| 2026-11-10 | 1.2.0-beta | Beta release: create, switch and end effect tasks, with unified state, error-code and update-result enums. |
-| 2026-10-22 | 1.1.0 | Added `rtcInfo.userSigProvider` for fetching a userSig per request when its lifetime may be shorter than a session; error codes are consistent with section 7 |
-| 2026-10-20 | 1.0.0 | First release |

@@ -1,6 +1,6 @@
 简体中文 | [English](./README.en.md)
 
-# 云特效 iOS SDK · 交付包
+# 实时视频编辑 iOS SDK · 交付包
 
 　版本：**1.4.1**
 
@@ -25,7 +25,7 @@
 把 `sdk/TCloudEffect.xcframework` 拖入工程，确认在 **Target → General → Frameworks,
 Libraries, and Embedded Content** 中已链接。
 
-## 实时链路需要再加 TRTC（宿主依赖）
+## 内置链路接入需要再加 TRTC（宿主依赖）
 
 `TCloudEffectRealtime` 内置了采集、进房、推流、建任务、订阅与渲染，但 **TRTC SDK 由宿主提供**，
 不随本包分发 —— xcframework 里的 TRTC 符号保持未定义，由宿主的 Pod 解析：
@@ -36,7 +36,7 @@ pod 'TXLiteAVSDK_TRTC', :podspec => 'https://liteav.sdk.qcloud.com/pod/liteavsdk
 ```
 
 > 不引入 TRTC 时链接会报 `Undefined symbols: _OBJC_CLASS_$_TRTCCloud`。
-> 只用控制面（`TCloudEffect createEffectClient:`）时不需要 TRTC。
+> 只用自建链路接入（`TCloudEffect createEffectClient:`）时不需要 TRTC。
 
 ## 一句话跑起来
 
@@ -58,7 +58,7 @@ rt.onErrorListener = ^(NSString *message, TCloudEffectError *error) { /* 错误�
 ```
 
 ```objc
-// 控制面：只建流，RTC 由接入方自己接
+// 自建链路接入：只建流，RTC 由接入方自己接
 TCloudEffectClient *client = [TCloudEffect createEffectClient:options];
 [client setOnStateChangeListener:^(TCloudEffectTaskState state) {
     if (state == TCloudEffectTaskStateActive) { /* 已开播 = 计费起点 */ }

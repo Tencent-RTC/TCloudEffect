@@ -1,8 +1,8 @@
 简体中文 | [English](./README.en.md)
 
-# 云特效 SDK · macOS
+# 实时视频编辑 SDK · macOS
 
-云特效（Cloud Effect）将实时音视频画面在云端进行 AI 处理，生成一路**特效画面**并以独立身份推入
+实时视频编辑（Real-Time Editing）将实时音视频画面在云端进行 AI 处理，生成一路**特效画面**并以独立身份推入
 实时音视频房间，由业务侧自行订阅渲染。当前支持风格迁移、虚拟试穿、主体替换、背景替换四种能力。
 
 本仓库为 macOS 平台的 SDK 示例与文档，包含一个可运行的 AppKit Demo（TRTC 推流 + 观众视角订阅 AI 流）。
@@ -14,7 +14,7 @@ MacOS/
 ├── demo/              AppKit 示例工程（CMake）
 │   ├── src/           UI、会话编排、TRTC、SDK 封装
 │   ├── common/        与 Windows demo 共用的签名与场景目录
-│   ├── sdk/           云特效 SDK 副本 + TRTC（脚本下载，不入库）
+│   ├── sdk/           实时视频编辑 SDK 副本 + TRTC（脚本下载，不入库）
 │   └── scripts/       构建与依赖下载脚本
 ├── docs/
 │   ├── zh/            集成文档、接口说明

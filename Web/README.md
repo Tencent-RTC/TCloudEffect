@@ -1,6 +1,6 @@
 简体中文 | [English](./README.en.md)
 
-# 云特效 Web SDK · 交付包
+# 实时视频编辑 Web SDK · 交付包
 
 > 先读这一页。
 > 接入流程见 `docs/zh/集成文档.md`；接口参数、返回值、状态与错误码见 `docs/zh/API说明.md`。

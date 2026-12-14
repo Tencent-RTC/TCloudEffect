@@ -1,6 +1,6 @@
 # TCloudEffect macOS Demo
 
-一个 AppKit 示例，演示云特效 SDK 的 **C++ 主接口**在 macOS 上的完整接入：
+一个 AppKit 示例，演示实时视频编辑 SDK 的 **C++ 主接口**在 macOS 上的完整接入：
 
 - 左侧：本地摄像头预览（主播身份，TRTC 推流）
 - 右侧：观众视角，可在「默认流」和「AI 流」之间切换
@@ -115,7 +115,7 @@ common/
 ├── UserSigSigner.*              userSig 本地签名（与 Windows demo 共用）
 └── SceneCatalog.*               场景目录（与 Windows demo 共用）
 sdk/
-├── tcloud_effect/               云特效 SDK 副本（include/ + lib/）
+├── tcloud_effect/               实时视频编辑 SDK 副本（include/ + lib/）
 └── trtc/                        TRTC SDK（scripts/fetch-trtc.sh 下载，不入库）
 ```
 

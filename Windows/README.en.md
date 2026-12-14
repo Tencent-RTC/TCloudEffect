@@ -1,14 +1,14 @@
 English | [简体中文](./README.md)
 
-# Cloud Effect SDK · Windows (x64)
+# Real-Time Editing SDK · Windows (x64)
 
-Cloud Effect processes live audio/video frames in the cloud with AI and pushes the result as a
+The Real-Time Editing SDK processes live audio/video frames in the cloud with AI and pushes the result as a
 separate **effect stream** into the RTC room, identified by its own user ID, so your application
 can subscribe and render it. Four capabilities are supported: style transfer, virtual try-on,
 subject replacement and background replacement.
 
 This directory is the Windows SDK sample and documentation set: a runnable MFC demo (TRTC
-publisher + Cloud Effect task control), the x64 static/import libraries of the SDK, and the full
+publisher + Real-Time Editing task control), the x64 static/import libraries of the SDK, and the full
 integration and API docs.
 
 ## Layout
@@ -25,7 +25,7 @@ Windows/
 │   ├── src/                      UI, session orchestration, scene catalog, local siging
 │   ├── res/                      dialog resources
 │   ├── sdk/
-│   │   ├── tcloud_effect/        Cloud Effect SDK: include/ + lib/ (x64 static + import lib)
+│   │   ├── tcloud_effect/        Real-Time Editing SDK: include/ + lib/ (x64 static + import lib)
 │   │   └── trtc/                 TRTC Windows SDK: include/ + lib/ (plus 4 runtime DLLs)
 │   ├── scripts/build.ps1         one-shot build
 │   ├── demo.ini                  demo config template (copied to the output dir on build)
@@ -57,7 +57,7 @@ The post-build step also places `liteav.dll`, `liteav_screen.dll`, `txffmpeg.dll
 `txsoundtouch.dll` and `demo.ini` next to the executable. You can also open
 `demo\TRTCEffectDemo.sln` in Visual Studio and build there.
 
-> Both Debug and Release use the `/MD` runtime. The Cloud Effect static library is built with
+> Both Debug and Release use the `/MD` runtime. The Real-Time Editing static library is built with
 > `/MD` and carries `/FAILIFMISMATCH:"RuntimeLibrary=MD_DynamicRelease"` as well as
 > `"_ITERATOR_DEBUG_LEVEL=0"`; switching back to `/MDd` fails with `LNK2038`.
 
@@ -99,7 +99,7 @@ Leave the whole `[effect]` section empty to avoid creating a billable task right
 
 ## Integrating into your own project
 
-### Static linking (recommended, C++ control plane)
+### Static linking (recommended, C++ task-management interface)
 
 ```cpp
 #include "tcloud_effect.hpp"
@@ -112,7 +112,7 @@ Leave the whole `[effect]` section empty to avoid creating a billable task right
 - Additional dependencies: `bcrypt.lib` (HMAC/signing), `winhttp.lib` (HTTP transport), `gdiplus.lib`
 - No DLL to ship with static linking
 
-### Dynamic linking (control-plane C API only)
+### Dynamic linking (task-management C API only)
 
 ```cpp
 #include "tcloud_effect.h"
@@ -125,7 +125,7 @@ matching architecture next to your executable. Do not mix the two linkage modes.
 > included**. Get the DLL from the official release package if you need dynamic linking, and
 > never mix the two linkage modes.
 
-### Realtime pipeline (Mode A)
+### Built-in link integration (Mode A)
 
 ```cpp
 #include "tcloudeffect_realtime.hpp"

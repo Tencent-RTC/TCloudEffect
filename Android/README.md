@@ -1,4 +1,4 @@
-# 云特效 Android SDK · 交付包
+# 实时视频编辑 Android SDK · 交付包
 
 > 先读这一页。
 > 接入流程见 `docs/集成文档.md`；接口参数、状态与错误码见 `docs/API说明.md`。
@@ -25,7 +25,7 @@ dependencies {
 }
 ```
 
-## 实时链路需要再加 TRTC（宿主依赖）
+## 内置链路接入需要再加 TRTC（宿主依赖）
 
 `TCloudEffectRealtime` 内置了采集、进房、推流、建任务、订阅与渲染，但 **TRTC SDK 由宿主提供**，
 不随本包分发。请在 `dependencies` 里声明（版本只要 API 兼容即可）：
@@ -40,12 +40,12 @@ implementation 'com.tencent.liteav:LiteAVSDK_TRTC:13.6.0.20747'
 maven { url 'https://mirrors.tencent.com/nexus/repository/maven-public' }
 ```
 
-> 只用控制面（`TCloudEffect.createEffectClient`）时不需要 TRTC。
+> 只用自建链路接入（`TCloudEffect.createEffectClient`）时不需要 TRTC。
 
 ## 一句话跑起来
 
 ```java
-// 实时链路（推荐）：摄像头 + 麦克风 → AI 处理后的视频 + 音频
+// 内置链路接入（推荐）：摄像头 + 麦克风 → AI 处理后的视频 + 音频
 TCloudEffectRealtimeClient rt = TCloudEffectRealtime.createRealtimeClient(options);
 rt.setOnStateChangeListener(state -> {
     if (state == TCloudEffectRealtimeState.LIVE) { /* 已开播 = 计费起点 */ }
@@ -55,7 +55,7 @@ rt.createCameraInput(new TCloudEffectVideoProfile(1280, 720, 24, 1600)).start();
 ```
 
 ```java
-// 控制面：只建流，RTC 由接入方自己接
+// 自建链路接入：只建流，RTC 由接入方自己接
 TCloudEffectClient client = TCloudEffect.createEffectClient(options);
 client.setOnStateChangeListener(state -> {
     if (state == TCloudEffectTaskState.ACTIVE) { /* 已开播 = 计费起点 */ }
