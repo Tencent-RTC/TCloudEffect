@@ -1,6 +1,6 @@
 简体中文 | [English](./README.en.md)
 
-# 云特效 SDK
+# 实时视频编辑 SDK
 
 ## 包里有什么
 
@@ -24,7 +24,7 @@ Web、Android、iOS 目录都带有中英文 `README`；macOS 的入口是 `MacO
 | macOS | 见 `MacOS/README.txt`：C++ 接口链接 `MacOS/lib/libtcloud_effect.a`；C ABI 可链接 `MacOS/lib/libtcloud_effect.dylib` |
 | Windows | 见 `Windows/README.md`：按架构链接 `Windows/lib/x64/tcloud_effect_static.lib` 或 `Windows/lib/win32/tcloud_effect_static.lib`；动态方式还需部署 `Windows/bin/<arch>/tcloud_effect.dll` |
 
-> 桌面端 C++ 接口仅随静态库提供，macOS 的 `libtcloud_effect.dylib` 与 Windows 的 `tcloud_effect.dll` 只导出 C ABI。Windows Win32 静态库的实时链路为 stub，需要完整实时链路请使用 x64 包。
+> 桌面端 C++ 接口仅随静态库提供，macOS 的 `libtcloud_effect.dylib` 与 Windows 的 `tcloud_effect.dll` 只导出 C ABI。Windows Win32 静态库的内置链路为 stub，需要完整内置链路请使用 x64 包。
 
 详细的接入步骤、接口参数与错误码：Web、Android、iOS 见 `docs/集成文档.md`（英文 `docs/en/Integration.md`）与 `docs/API说明.md`（英文 `docs/en/API.md`）；macOS、Windows 见 `docs/zh/集成文档.md` 与 `docs/zh/API说明.md`（英文 `docs/en/Integration.md` 与 `docs/en/API.md`）。
 

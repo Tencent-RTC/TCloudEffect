@@ -1,19 +1,19 @@
-# Cloud Effect SDK (C/C++) · Integration
+# Real-Time Editing SDK (C/C++) · Integration
 
 > **SDK version**: 1.4.1　　**Platform**: Windows 7 SP1 or later / macOS 11.0 or later (C++17, system HTTP stack)
 
-This document is for developers integrating the cloud effect capability into a Windows or macOS
+This document is for developers integrating the real-time editing capability into a Windows or macOS
 app. For parameters, return values, states, and error codes, see `API.md`.
 
 The **interface contract is identical on both platforms** (same `tcloud_effect.h`, same enum values,
-same threading model). The differences are limited to artifacts, build and linking, and the unload
+same threading model). The differences are limited to artifacts, linking, and the unload
 requirement on macOS; they are collected in section 3.
 
 ---
 
 ## 1. Overview
 
-Cloud effect processes your live audio/video picture in the cloud, produces one **effect
+Real-time editing processes your live audio/video picture in the cloud, produces one **effect
 picture**, and pushes it into your real-time communication room under a separate identity.
 You subscribe to that identity and render it.
 
@@ -30,7 +30,7 @@ Four capabilities are available:
 
 The SDK offers two modes (see 1.3), and the boundary depends on which one you use:
 
-| | Mode A: realtime link | Mode B: control plane only |
+| | Mode A: built-in link integration | Mode B: self-built link integration |
 |---|---|---|
 | The SDK does | Effect task **plus join, publish, subscribe, and frame delivery** | The effect task only |
 | Who owns RTC | The SDK (TRTC internally) | Your own RTC stack |
@@ -47,7 +47,7 @@ In Mode A the SDK holds that connection itself (it subscribes as `effectUserId`)
 and troubleshooting.
 
 The SDK does not bundle RTC: in Mode A, TRTC is an optional **host dependency**. Without it the
-realtime link is compiled as a stub.
+built-in link is compiled as a stub.
 
 ### 1.2 Requirements
 
@@ -56,15 +56,15 @@ realtime link is compiled as a stub.
 | OS | Windows 7 SP1 or later | macOS 11.0 or later (the floor OBS 30+ supports) |
 | Compiler | MSVC 2019 or later with C++17 support; MinGW-w64 also works | Xcode 14 / AppleClang or later (C++17, including ObjC++) |
 | HTTP stack | System WinHTTP | System NSURLSession (Foundation) |
-| Runtime | MSVC dynamic runtime (`/MD`); see 3.2 for static linking | libc++ (shipped with the OS) |
+| Runtime | MSVC dynamic runtime (`/MD`); see 3.1 for static linking | libc++ (shipped with the OS) |
 | Third-party dependencies | **None** (certificate validation uses the OS store) | **None** (links `-framework Foundation` only) |
 | Network | Public HTTPS access (TLS 1.2 or later); the reference image must be reachable by the service | Same; ATS already requires TLS 1.2+, no extra configuration |
 
-### 1.3 Integration Modes and the Two Links
+### 1.3 Integration Modes and Responsibilities
 
 As with iOS and Android, the C/C++ SDK has **two entry points**, compiled into the same static library:
 
-| | Mode A: realtime link | Mode B: control plane only |
+| | Mode A: built-in link integration | Mode B: self-built link integration |
 |---|---|---|
 | Header | `tcloudeffect_realtime.hpp` | `tcloud_effect.hpp` (and `tcloud_effect.h`) |
 | The SDK handles | Task **plus join, publish, subscribe, frame pull** | Task / switch / end only |
@@ -79,7 +79,7 @@ bundles or links it — exactly the same contract as the iOS podspec and the And
 
 #### 1.3.1 Responsibilities and Hand-off (Mode B)
 
-| | Cloud Effect SDK | Integrator |
+| | Real-Time Editing SDK | Integrator |
 |---|---|---|
 | What it does | Create, switch, and end effect tasks; maintain state and billing | Capture, join, publish, subscribe, render |
 | Credentials | `anchorId` / `effectUserId` + `userSig` | Same |
@@ -88,21 +88,21 @@ bundles or links it — exactly the same contract as the iOS podspec and the And
 `anchorId` is the host identity that publishes the input stream; `effectUserId` is the effect-picture
 identity. Both `userSig` values are issued by your business server.
 
-#### 1.3.2 Control Plane Integration (Mode B)
+#### 1.3.2 Self-Built Link Integration (Mode B)
 
 Join and publish with your RTC as `anchorId`, then create the effect task. After the task goes live,
 subscribe to the identity returned by `tce_client_get_effect_user_id(client)`.
 
-#### 1.3.3 Realtime Integration (Mode A, the SDK orchestrates RTC)
+#### 1.3.3 Built-in Link Integration (Mode A, the SDK orchestrates RTC)
 
 Build with `-DTCE_WITH_TRTC=ON -DTRTC_ROOT=<TRTC SDK directory>` and the same static library carries
-the realtime link:
+the built-in link:
 
 ```cpp
 TCloudEffectRtcInfo rtc;
 rtc.setAppId(appId).setRoomId(roomId)
    .setAnchorId(anchorId)          // publishing identity
-   .setEffectUserId(effectUserId)  // effect-picture identity (also used for control-plane auth)
+   .setEffectUserId(effectUserId)  // effect-picture identity (also used for task-management auth)
    .setUserSigProvider([...](const std::string& uid) { return serverIssuedSig(uid); });
 
 TCloudEffectRealtimeOptions opt(rtc);
@@ -133,7 +133,7 @@ client->destroyAndWait(3000);           // required before the host unloads the 
 
 | Constraint | Detail |
 |---|---|
-| Built without TRTC | Compiled as a stub: `start()` fails with `MEDIA_ERROR`, the control plane keeps working |
+| Built without TRTC | Compiled as a stub: `start()` fails with `MEDIA_ERROR`, task management keeps working |
 | Input frame lifetime | Reusable as soon as `pushVideoFrame` returns (the SDK deep-copies) |
 | Result frame lifetime | **Valid only during the callback**; copy it if you need to keep it |
 | Audio uplink | Decided by `createExternalInput(profile, withAudio)`, default `false` (as on Android); `pushAudioFrame` is dropped when off |
@@ -146,14 +146,14 @@ client->destroyAndWait(3000);           // required before the host unloads the 
 
 #### 1.3.4 Integration Sequence
 
-Mode B (control plane):
+Mode B (self-built link integration):
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant App as Integrator app
     participant Server as Business server
-    participant SDK as Cloud Effect SDK
+    participant SDK as Real-Time Editing SDK
     participant TRTC as TRTC SDK
 
     App->>Server: Request userSig (anchorId / effectUserId)
@@ -169,14 +169,14 @@ sequenceDiagram
     App->>TRTC: Stop subscribing / leave the room
 ```
 
-Mode A (realtime link — room and subscription live inside the SDK):
+Mode A (built-in link integration — room and subscription live inside the SDK):
 
 ```mermaid
 sequenceDiagram
     autonumber
     participant App as Integrator app
     participant Server as Business server
-    participant SDK as Cloud Effect SDK
+    participant SDK as Real-Time Editing SDK
     participant TRTC as TRTC SDK
 
     App->>Server: Request userSig (both anchorId and effectUserId)
@@ -221,37 +221,7 @@ Windows / macOS ship two forms: the C++ primary interface and the C ABI compatib
 > DLL import library into the same host. Static linking requires the same toolchain and runtime
 > library as your application (MSVC `/MD` or `/MDd`; libc++ on macOS).
 
-### 3.1 Building the SDK
-
-`CMakeLists.txt` is the only build definition; the commands are the same on both platforms:
-
-```bash
-cmake -S . -B build -DTCE_BUILD_TESTS=OFF
-cmake --build build --config Release
-cmake --install build --prefix dist
-```
-
-The platform scripts are thin wrappers with fixed output paths:
-
-```powershell
-# Windows: needs Visual Studio with the C++ toolchain, no CMake required
-.\build-windows.ps1              # tcloud_effect.dll / .lib + tcloud_effect_static.lib → build\
-.\build-windows.ps1 -Test        # also build and run the tests
-```
-
-```bash
-# macOS: needs CMake
-./build-macos.sh                 # libtcloud_effect.a / .dylib → build/macos-<arch>/
-./build-macos.sh --dist          # install into dist/macos-<arch>/{include,lib}
-./build-macos.sh --arch universal --dist
-```
-
-> On macOS the architecture defaults to the host's native one (a shell running under Rosetta will
-> not silently produce an x86_64 library). The deployment target defaults to 11.0 and can be
-> overridden with `--deployment-target`, but it **must not exceed** your own target's minimum, or
-> linking warns or fails.
-
-### 3.2 Linking into your project
+### 3.1 Linking into your project
 
 #### C++ static linking (recommended)
 
@@ -298,8 +268,8 @@ Without CMake, do three things in the project properties:
 
 #### Windows · static linking (C ABI)
 
-The static library is a first-class product (CMake option `TCE_BUILD_STATIC`, default ON;
-`build-windows.ps1` also produces `tcloud_effect_static.lib`). Define `TCE_STATIC` when linking it:
+The static library is a first-class product (CMake option `TCE_BUILD_STATIC`, default ON).
+Define `TCE_STATIC` when linking it:
 
 ```cmake
 target_compile_definitions(your_app PRIVATE TCE_STATIC)
@@ -339,7 +309,7 @@ target_link_libraries(your_app PRIVATE tcloud_effect)
 > `install_name_tool`, and re-signing (`codesign` / notarisation). For plugin hosts such as OBS,
 > static linking avoids all three.
 
-### 3.3 Unload requirement (macOS only)
+### 3.2 Unload requirement (macOS only)
 
 A macOS host may unload this library while it is running: an OBS plugin, for example, is `dlclose`d
 after `obs_module_unload` returns. If the internal worker thread is still executing library code at
@@ -352,7 +322,7 @@ int stopped = tce_client_destroy_and_wait(client, 4000);  // 1 = worker thread r
 if (!stopped) { /* requests still in flight: log it, do not wait further */ }
 ```
 
-The C++ control-plane equivalent is `client->destroyAndWait(4000)` (returns `bool`; true means
+The C++ task-management equivalent is `client->destroyAndWait(4000)` (returns `bool`; true means
 stopped, false on timeout).
 
 `TCloudEffectRealtimeClient` has the same method name but a **different implementation**: it only
@@ -373,8 +343,8 @@ On Windows no such constraint exists; `tce_client_destroy()` is enough.
 
 ## 4. Quick start
 
-> This section follows **Mode B (control plane only)**: you join, publish, and subscribe yourself.
-> The full Mode A (realtime link, the SDK orchestrates RTC) walkthrough is in 1.3.3 — there you only
+> This section follows **Mode B (self-built link integration)**: you join, publish, and subscribe yourself.
+> The full Mode A (built-in link integration, the SDK orchestrates RTC) walkthrough is in 1.3.3 — there you only
 > push frames in and receive frames out.
 
 ### 4.1 Order
@@ -470,7 +440,7 @@ opt.moderation_level = TCE_MODERATION_STRICT;
 opt.region           = TCE_REGION_CN;   // optional: defaults to CN, use TCE_REGION_GLOBAL overseas
 
 // The only credential source: per-userId lookup (cached, non-blocking);
-// the control plane always calls it with the effect identity.
+// task management always calls it with the effect identity.
 opt.user_sig_provider  = &provide_sig;
 opt.user_sig_user_data = &my_context;
 
@@ -544,7 +514,7 @@ tce_client_destroy(client);   // frees the handle; no callback runs after it ret
 
 ## 5. Main interfaces
 
-C++ primary interface (Mode B, control plane only, `tcloud_effect.hpp`):
+C++ primary interface (Mode B, self-built link integration, `tcloud_effect.hpp`):
 
 | Interface | Description |
 |---|---|
@@ -579,7 +549,7 @@ State and error come only from listeners: C++ uses `setOnStateChangeListener` /
 `setOnErrorListener`; the C ABI uses `tce_client_set_state_listener` /
 `tce_client_set_error_listener`.
 
-Realtime link (Mode A, `tcloudeffect_realtime.hpp`):
+Built-in link integration (Mode A, `tcloudeffect_realtime.hpp`):
 
 | Interface | Description |
 |---|---|
@@ -595,8 +565,7 @@ Realtime link (Mode A, `tcloudeffect_realtime.hpp`):
 | `client->getState()` / `getEffectUserId()` / `getTaskId()` / `getRemainingSeconds()` / `getStats()` | Read-only information |
 
 > The realtime state enum is **`TCloudEffectRealtimeState`** (8 states: `IDLE` / `CAPTURING` /
-> `CONNECTING` / `CREATING` / `LIVE` / `ENDING` / `ENDED` / `FAILED`). It is not the control
-> plane's `TCE_TASK_STATE_*` (7 states); the numbers are also a cross-platform contract — do not
+> `CONNECTING` / `CREATING` / `LIVE` / `ENDING` / `ENDED` / `FAILED`). It is not task management's `TCE_TASK_STATE_*` (7 states); the numbers are also a cross-platform contract — do not
 > map one onto the other by hand.
 
 ---
@@ -608,11 +577,11 @@ Realtime link (Mode A, `tcloudeffect_realtime.hpp`):
 - The userSig comes from exactly one source: `opt.user_sig_provider`. The SDK calls it when
   creating the task and before **every request** (keep-alive every 10 seconds). Static userSigs are
   no longer supported.
-- Control-plane requests authenticate as the **effect identity** (`effect_user_id`), so the provider
+- Task-management requests authenticate as the **effect identity** (`effect_user_id`), so the provider
   is only ever called with that identity. The signature your RTC layer needs for the host identity
   is your own responsibility.
-- In Mode A (realtime link) the provider is called for **two** identities: `anchorId` for joining the
-  room and `effectUserId` for control-plane authentication. If your signing service is per-identity,
+- In Mode A (built-in link integration) the provider is called for **two** identities: `anchorId` for joining the
+  room and `effectUserId` for task-management authentication. If your signing service is per-identity,
   make sure the provider can return both; returning only `effectUserId` shows up as `start()`
   failing with "the host identity's userSig is empty".
 
@@ -708,9 +677,9 @@ opt.post_user_data = &my_loop;
   your `post` queue (they become no-ops).
 - `tce_client_destroy()` does not wait for in-flight requests: the underlying thread may outlive
   the call by up to one request timeout (about 20 s). If the host unloads the library at runtime
-  (a macOS plugin), you must use `tce_client_destroy_and_wait()` instead — see 3.3.
+  (a macOS plugin), you must use `tce_client_destroy_and_wait()` instead — see 3.2.
 
-Mode A (realtime link) adds four more rules:
+Mode A (built-in link integration) adds four more rules:
 
 - `pushVideoFrame` / `pushAudioFrame` may be called **directly on the capture thread**; they never
   block on the network or rendering. When the bounded queue is full the oldest frame is dropped —

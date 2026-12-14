@@ -1,6 +1,6 @@
 [简体中文](./README.md) | English
 
-# Cloud Effect SDK
+# Real-Time Editing SDK
 
 ## What is inside
 
@@ -31,7 +31,7 @@ the other platforms use `sdk/`.
 
 > The desktop C++ interface is available only from the static library; macOS
 > `libtcloud_effect.dylib` and Windows `tcloud_effect.dll` export only the C ABI. The Win32
-> static library has a stub realtime link — use the x64 package if you need the full realtime
+> static library has a stub built-in link — use the x64 package if you need the full built-in
 > link.
 
 For detailed steps, parameters, and error codes, see `docs/Integration.md` (Chinese:

@@ -1,4 +1,4 @@
-# 云特效 iOS Demo
+# 实时视频编辑 iOS Demo
 
 本目录是可独立构建的 demo 工程，用来验证交付包里的 `sdk/TCloudEffect.xcframework`：
 先推流 → 后建流 → 再订阅。

@@ -1,8 +1,8 @@
-# 云特效 Android SDK · 接口文档
+# 实时视频编辑 Android SDK · 接口文档
 
 > **最近更新时间**：2026-11-26　　**SDK 版本**：1.4.1　　**适用**：Android（`minSdk 21`）
 
-本文描述云特效 Android SDK 的对外接口、参数、返回值、状态与错误码。
+本文描述实时视频编辑 Android SDK 的对外接口、参数、返回值、状态与错误码。
 接入流程与注意事项详见**集成文档**（`集成文档.md`）。
 
 ---
@@ -11,8 +11,8 @@
 
 | 接口 / 对象 | 说明 |
 |---|---|
-| `TCloudEffectRealtime.createRealtimeClient(options)` | **实时链路**：输入摄像头 + 麦克风，AI 处理后的视频 + 音频渲染到 `videoContainer`（见第 10 节） |
-| `TCloudEffect.createEffectClient(options)` | **控制面**：只创建特效任务，RTC 由接入方自己接 |
+| `TCloudEffectRealtime.createRealtimeClient(options)` | **内置链路接入**：输入摄像头 + 麦克风，AI 处理后的视频 + 音频渲染到 `videoContainer`（见第 10 节） |
+| `TCloudEffect.createEffectClient(options)` | **自建链路接入**：只创建特效任务，RTC 由接入方自己接 |
 | `client.start()` | 启动建流 |
 | `client.updateEffect(imageUrl, editingType)` | 切换参考图与特效类型 |
 | `client.stop()` | 发出结束请求并停止计费 |
@@ -111,7 +111,7 @@ public interface TCloudEffectUserSigProvider {
 **每个请求**发出前被调用一次，按入参 `userId` 区分身份：
 
 - `effectUserId` —— 每个请求信封的鉴权身份，同时用于建流时的 `RtcInfo.Token`
-- `anchorId` —— 仅实时链路的本地 TRTC 进房使用；控制面只用它做 `RtcInfo.SubUserId`
+- `anchorId` —— 仅内置链路的本地 TRTC 进房使用；任务管理只用它做 `RtcInfo.SubUserId`
 
 > **注意**
 > - 实现必须线程安全 —— 它在 SDK 内部线程上被调用，**不是主线程**。
@@ -314,16 +314,16 @@ client.setOnErrorListener((message, error) -> {
 
 ---
 
-## 10. 实时链路 `TCloudEffectRealtime.createRealtimeClient(options)`
+## 10. 内置链路接入 `TCloudEffectRealtime.createRealtimeClient(options)`
 
 ### 10.1 功能说明
 
-实时链路是 SDK 提供的**高层入口**：您输入摄像头 + 麦克风，SDK 在内部完成进房、推流、
+内置链路接入是 SDK 提供的**高层入口**：您输入摄像头 + 麦克风，SDK 在内部完成进房、推流、
 创建特效任务、订阅特效画面，并把 AI 处理后的**视频 + 音频**渲染到您提供的容器。
 接入方无需直接对接 TRTC。
 
-实时链路在内部**复用控制面**（第 3~7 节的 `TCloudEffect.createEffectClient`），两者共享同一套
-房间身份与参考图概念；区别只在于实时链路把「媒体面」也收进了 SDK。
+内置链路接入在内部**复用任务管理**（第 3~7 节的 `TCloudEffect.createEffectClient`），两者共享同一套
+房间身份与参考图概念；区别只在于内置链路接入把音视频链路也收进了 SDK。
 
 ### 10.2 `TCloudEffectRealtimeOptions`
 
@@ -360,7 +360,7 @@ client.setOnErrorListener((message, error) -> {
 | `setLogger(TCloudEffectLogger)` | 设置诊断日志 |
 | `getState()` | 当前实时状态（数值枚举快照） |
 | `getEffectUserId()` | 特效画面在房间中的身份（调试用） |
-| `getTaskId()` / `getRemainingSeconds()` | 控制面任务标识与剩余秒数（任务未建时为空串 / `0`） |
+| `getTaskId()` / `getRemainingSeconds()` | 任务标识与剩余秒数（任务未建时为空串 / `0`） |
 
 `TCloudEffectVideoProfile` 的字段为 `width` / `height` / `frameRate` / `bitrate`（kbps）。
 ⚠️ TRTC 只接受固定的分辨率档位，SDK 会按 `width` / `height` 映射到最接近的档位；
@@ -395,7 +395,7 @@ rt.start();
 - 音频帧只在 `withAudio=true` 时转发；视频帧格式不支持时会被丢弃并记录日志
 
 > 状态监听请使用 **`TCloudEffectRealtimeOnStateChangeListener`**（参数是
-> `TCloudEffectRealtimeState`），不要复用控制面的 `TCloudEffectOnStateChangeListener`。
+> `TCloudEffectRealtimeState`），不要复用任务管理的 `TCloudEffectOnStateChangeListener`。
 
 #### 结果流（Result Stream）
 

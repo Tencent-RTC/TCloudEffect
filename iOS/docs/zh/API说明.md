@@ -1,8 +1,8 @@
-# 云特效 iOS SDK · 接口文档
+# 实时视频编辑 iOS SDK · 接口文档
 
 > **最近更新时间**：2026-11-26　　**SDK 版本**：1.4.1　　**适用**：iOS 12.0 及以上
 
-本文描述云特效 iOS SDK 的对外接口、参数、返回值、状态与错误码。
+本文描述实时视频编辑 iOS SDK 的对外接口、参数、返回值、状态与错误码。
 接入流程与注意事项详见**集成文档**（`集成文档.md`）。
 
 ---
@@ -11,8 +11,8 @@
 
 | 接口 / 对象 | 说明 |
 |---|---|
-| `+[TCloudEffectRealtime createRealtimeClient:]` | **实时链路**：输入摄像头 + 麦克风，AI 处理后的视频 + 音频渲染到 `videoContainer`（见第 10 节） |
-| `+[TCloudEffect createEffectClient:]` | **控制面**：只创建特效任务，RTC 由接入方自己接 |
+| `+[TCloudEffectRealtime createRealtimeClient:]` | **内置链路接入**：输入摄像头 + 麦克风，AI 处理后的视频 + 音频渲染到 `videoContainer`（见第 10 节） |
+| `+[TCloudEffect createEffectClient:]` | **自建链路接入**：只创建特效任务，RTC 由接入方自己接 |
 | `-[TCloudEffectClient start]` | 启动建流 |
 | `-[TCloudEffectClient updateEffect:editingType:]` | 切换参考图与特效类型 |
 | `-[TCloudEffectClient stop]` | 发出结束请求并停止计费 |
@@ -101,7 +101,7 @@ typedef NSString * _Nonnull (^TCloudEffectUserSigProvider)(NSString *userId);
 **每个请求**发出前被调用一次，按入参 `userId` 区分身份：
 
 - `effectUserId` —— 每个请求信封的鉴权身份，同时用于建流时的 `RtcInfo.Token`
-- `anchorId` —— 仅实时链路的本地 TRTC 进房使用；控制面只用它做 `RtcInfo.SubUserId`
+- `anchorId` —— 仅内置链路的本地 TRTC 进房使用；任务管理只用它做 `RtcInfo.SubUserId`
 
 > **注意**
 > - 该 block 在 SDK 内部的串行队列上被调用，**不是主线程**，需线程安全且不阻塞。
@@ -327,15 +327,15 @@ NSString *detail = error.detail;   // 仅用于排障
 
 ---
 
-## 10. 实时链路 `+[TCloudEffectRealtime createRealtimeClient:]`
+## 10. 内置链路接入 `+[TCloudEffectRealtime createRealtimeClient:]`
 
 ### 10.1 功能说明
 
-实时链路是 SDK 提供的高层入口：您输入摄像头 + 麦克风，SDK 在内部完成进房、推流、
+内置链路接入是 SDK 提供的高层入口：您输入摄像头 + 麦克风，SDK 在内部完成进房、推流、
 创建特效任务、订阅特效画面，并把 AI 处理后的**视频 + 音频**渲染到您提供的容器。
 接入方无需直接对接 TRTC。
 
-实时链路在内部**复用控制面**（第 3~7 节的 `+[TCloudEffect createEffectClient:]`），
+内置链路接入在内部**复用任务管理**（第 3~7 节的 `+[TCloudEffect createEffectClient:]`），
 两者共享同一套房间身份与参考图概念。
 
 ### 10.2 `TCloudEffectRealtimeOptions`
@@ -371,7 +371,7 @@ NSString *detail = error.detail;   // 仅用于排障
 | `logger` | 诊断日志 |
 | `state` / `getState` | 当前实时状态快照 |
 | `effectUserId` / `getEffectUserId` | 特效画面在房间中的身份 |
-| `taskId` / `getTaskId`、`remainingSeconds` / `getRemainingSeconds` | 控制面任务标识与剩余秒数（未建任务时为空串 / `0`） |
+| `taskId` / `getTaskId`、`remainingSeconds` / `getRemainingSeconds` | 任务标识与剩余秒数（未建任务时为空串 / `0`） |
 
 `TCloudEffectVideoProfile` 的字段为 `width` / `height` / `frameRate` / `bitrate`（kbps）。
 ⚠️ TRTC 只接受固定的分辨率档位，SDK 会按 `width` / `height` 映射到最接近的档位。
@@ -445,7 +445,7 @@ id<TCloudEffectResultStreamListener> listener = ...;
   **外部输入不会自动渲染本地预览**，需要时由宿主自己渲染外部源。
 - **结果音频默认不在本地播放**：订阅后 SDK 把远端音量置 0，避免主播听到自己延迟后的声音（回声）。
   采集与推流不受影响；SDK 不提供开关。
-- 实时链路需要宿主在 Podfile 里声明 `TXLiteAVSDK_TRTC`（SDK 不打包 TRTC）。
+- 内置链路接入需要宿主在 Podfile 里声明 `TXLiteAVSDK_TRTC`（SDK 不打包 TRTC）。
 
 ### 10.6 示例
 

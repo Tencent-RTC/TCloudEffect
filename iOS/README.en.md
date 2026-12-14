@@ -1,6 +1,6 @@
 [简体中文](./README.md) | English
 
-# Cloud Effect SDK for iOS · Delivery package
+# Real-Time Editing SDK for iOS · Delivery package
 
 　Version: **1.4.1**
 
@@ -28,7 +28,7 @@ Drag `sdk/TCloudEffect.xcframework` into your project and confirm it is linked u
 
 > CocoaPods and Swift Package Manager distribution will follow.
 
-## Realtime also needs TRTC (host dependency)
+## Built-in link integration also needs TRTC (host dependency)
 
 `TCloudEffectRealtime` includes capture, room entry, publishing, task creation, subscription and
 rendering, but **the TRTC SDK is provided by the host** and is not bundled — TRTC symbols stay
@@ -40,7 +40,7 @@ pod 'TXLiteAVSDK_TRTC', :podspec => 'https://liteav.sdk.qcloud.com/pod/liteavsdk
 ```
 
 > Without TRTC the link fails with `Undefined symbols: _OBJC_CLASS_$_TRTCCloud`.
-> The control plane (`[TCloudEffect createEffectClient:]`) does not need TRTC.
+> Self-built link integration (`[TCloudEffect createEffectClient:]`) does not need TRTC.
 
 ## In one call
 
@@ -62,7 +62,7 @@ rt.onErrorListener = ^(NSString *message, TCloudEffectError *error) { /* handle 
 ```
 
 ```objc
-// Control plane: create the task only; RTC is yours
+// Self-built link integration: create the task only; RTC is yours
 TCloudEffectClient *client = [TCloudEffect createEffectClient:options];
 [client setOnStateChangeListener:^(TCloudEffectTaskState state) {
     if (state == TCloudEffectTaskStateActive) { /* live = billing starts */ }

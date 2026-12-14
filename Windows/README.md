@@ -1,12 +1,12 @@
 简体中文 | [English](./README.en.md)
 
-# 云特效 SDK · Windows（x64）
+# 实时视频编辑 SDK · Windows（x64）
 
-云特效（Cloud Effect）将实时音视频画面在云端进行 AI 处理，生成一路**特效画面**并以独立身份推入
+实时视频编辑（Real-Time Editing）将实时音视频画面在云端进行 AI 处理，生成一路**特效画面**并以独立身份推入
 实时音视频房间，由业务侧自行订阅渲染。当前支持风格迁移、虚拟试穿、主体替换、背景替换四种能力。
 
-本仓库为 Windows 平台的 SDK 示例与文档，包含一个可运行的 MFC Demo（TRTC 推流 + 控制云特效任务）、
-云特效 SDK 的 x64 静态库/导入库，以及完整的接口与集成文档。
+本仓库为 Windows 平台的 SDK 示例与文档，包含一个可运行的 MFC Demo（TRTC 推流 + 控制实时视频编辑任务）、
+实时视频编辑 SDK 的 x64 静态库/导入库，以及完整的接口与集成文档。
 
 ## 目录结构
 
@@ -22,7 +22,7 @@ Windows/
 │   ├── src/                      界面、会话编排、场景目录、本地签名
 │   ├── res/                      对话框资源
 │   ├── sdk/
-│   │   ├── tcloud_effect/        云特效 SDK：include/ + lib/（x64 静态库与导入库）
+│   │   ├── tcloud_effect/        实时视频编辑 SDK：include/ + lib/（x64 静态库与导入库）
 │   │   └── trtc/                 TRTC Windows SDK：include/ + lib/（含 4 个运行时 DLL）
 │   ├── scripts/build.ps1         一键构建
 │   ├── demo.ini                  Demo 配置模板（构建时拷到输出目录）
@@ -52,7 +52,7 @@ demo\x64\Release\TRTCEffectDemo.exe
 同一目录下会由 Post-Build 事件自动带上 `liteav.dll`、`liteav_screen.dll`、`txffmpeg.dll`、
 `txsoundtouch.dll` 和 `demo.ini`。也可以直接用 Visual Studio 打开 `demo\TRTCEffectDemo.sln` 编译。
 
-> Debug 与 Release 都使用 `/MD` 运行时。云特效静态库以 `/MD` 编译且带
+> Debug 与 Release 都使用 `/MD` 运行时。实时视频编辑静态库以 `/MD` 编译且带
 > `/FAILIFMISMATCH:"RuntimeLibrary=MD_DynamicRelease"`、`"_ITERATOR_DEBUG_LEVEL=0"`，
 > 切回 `/MDd` 会报 `LNK2038`。
 
@@ -90,7 +90,7 @@ userId=anchor_1              ; 主播身份，必须与 effectUserId 不同
 
 ## 集成到自己的工程
 
-### 静态链接（推荐，C++ 控制面）
+### 静态链接（推荐，C++ 任务管理接口）
 
 ```cpp
 #include "tcloud_effect.hpp"
@@ -103,7 +103,7 @@ userId=anchor_1              ; 主播身份，必须与 effectUserId 不同
 - 附加依赖：`bcrypt.lib`（HMAC/签名）、`winhttp.lib`（HTTP 传输）、`gdiplus.lib`
 - 运行时：静态链接无需分发 DLL
 
-### 动态链接（仅控制面 C 接口）
+### 动态链接（仅任务管理 C 接口）
 
 ```cpp
 #include "tcloud_effect.h"
@@ -115,7 +115,7 @@ userId=anchor_1              ; 主播身份，必须与 effectUserId 不同
 > 本包只附带静态库与导入库，**未包含 `tcloud_effect.dll`**；需要动态链接时请从官方发布包
 > 取对应架构的 DLL，链接方式与静态链接不要混用。
 
-### 实时链路（方式 A）
+### 内置链路接入（方式 A）
 
 ```cpp
 #include "tcloudeffect_realtime.hpp"

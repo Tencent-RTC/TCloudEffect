@@ -1,4 +1,4 @@
-# Cloud Effect SDK for Android — Demo
+# Real-Time Editing SDK for Android — Demo
 
 A self-contained Android project that verifies the `sdk/tcloud-effect-android-release.aar`
 from this delivery package: publish the camera stream → create the effect task → subscribe.

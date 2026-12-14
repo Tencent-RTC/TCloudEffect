@@ -1,4 +1,4 @@
-# Cloud Effect SDK for Android · API reference
+# Real-Time Editing SDK for Android · API reference
 
 > **Last updated**: 2026-11-26　　**SDK version**: 1.4.1　　**Platform**: Android (`minSdk 21`)
 
@@ -11,8 +11,8 @@ codes of the SDK. For the integration flow and best practices, see `Integration.
 
 | Interface / object | Description |
 |---|---|
-| `TCloudEffectRealtime.createRealtimeClient(options)` | **Realtime**: input camera + microphone; the AI-processed video + audio is rendered into `videoContainer` (see section 10) |
-| `TCloudEffect.createEffectClient(options)` | **Control plane**: creates the task only; RTC is yours |
+| `TCloudEffectRealtime.createRealtimeClient(options)` | **Built-in link integration**: input camera + microphone; the AI-processed video + audio is rendered into `videoContainer` (see section 10) |
+| `TCloudEffect.createEffectClient(options)` | **Self-built link integration**: creates the task only; RTC is yours |
 | `client.start()` | Starts stream creation |
 | `client.updateEffect(imageUrl, editingType)` | Switches the reference image and capability |
 | `client.stop()` | Sends the stop request and stops billing |
@@ -118,7 +118,7 @@ Use it when the userSig is signed by your own server with a short lifetime. It i
 **before every request** and receives the identity as `userId`:
 
 - `effectUserId` — the authentication identity of every request envelope, and the effect identity used for `RtcInfo.Token` at task creation
-- `anchorId` — used only by the realtime pipeline to join the RTC room; the control plane uses it only as `RtcInfo.SubUserId`
+- `anchorId` — used only by the built-in link to join the RTC room; task management uses it only as `RtcInfo.SubUserId`
 
 > **Important**
 > - The implementation must be thread-safe: it is called on the SDK's internal thread, **not
@@ -338,11 +338,11 @@ reported as `SERVICE_UNAVAILABLE`.
 
 ### 10.1 Description
 
-Realtime is the high-level entry point: you provide a camera + microphone, and the SDK internally
+Built-in link integration is the high-level entry point: you provide a camera + microphone, and the SDK internally
 joins the room, publishes, creates the effect task, subscribes to the effect picture, and renders
 the AI-processed **video + audio** into the containers you provide. You do not need to touch TRTC.
 
-Realtime internally reuses the **control plane** (`TCloudEffect.createEffectClient`, sections 3–7);
+Built-in link integration internally reuses **task management** (`TCloudEffect.createEffectClient`, sections 3–7);
 the two share the same room identities and reference-image concepts.
 
 ### 10.2 `TCloudEffectRealtimeOptions`
@@ -382,7 +382,7 @@ the two share the same room identities and reference-image concepts.
 | `setLogger(TCloudEffectLogger)` | Diagnostic logging |
 | `getState()` | Current realtime state (enum snapshot) |
 | `getEffectUserId()` | Identity of the effect picture in the room |
-| `getTaskId()` / `getRemainingSeconds()` | Control-plane task id / seconds remaining (empty / 0 before creation) |
+| `getTaskId()` / `getRemainingSeconds()` | Task id / seconds remaining (empty / 0 before creation) |
 
 `TCloudEffectVideoProfile` carries `width` / `height` / `frameRate` / `bitrate` (kbps).
 ⚠️ TRTC only accepts fixed resolution tiers; the SDK maps `width` / `height` to the closest tier.
@@ -418,7 +418,7 @@ rt.start();
 - Audio frames are forwarded only when `withAudio=true`; unsupported video formats are dropped and logged.
 
 > Use **`TCloudEffectRealtimeOnStateChangeListener`** for realtime state (its parameter is
-> `TCloudEffectRealtimeState`); do not reuse the control-plane `TCloudEffectOnStateChangeListener`.
+> `TCloudEffectRealtimeState`); do not reuse the task-management `TCloudEffectOnStateChangeListener`.
 
 #### Result stream
 

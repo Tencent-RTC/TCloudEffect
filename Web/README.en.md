@@ -1,6 +1,6 @@
 English | [简体中文](./README.md)
 
-# Cloud Effect Web SDK · Delivery package
+# Real-Time Editing Web SDK · Delivery package
 
 > Read this page first.
 > For the integration flow see `docs/en/Integration.md`; for parameters, return values, states,
