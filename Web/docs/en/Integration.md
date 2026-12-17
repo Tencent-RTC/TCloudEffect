@@ -158,7 +158,7 @@ sequenceDiagram
 | Item | Description |
 |---|---|
 | Service enabled | No separate activation is required. A single task is capped at 5 minutes in the current version |
-| RTC application | You have an SDKAppID and a secret key, used to publish and subscribe.<br />**Important:** the application must be added to the Linux allowlist first; otherwise no effect picture is produced. Submit a ticket in the Tencent Cloud console or contact technical support to enable it |
+| RTC application | Obtain your application's `SDKAppID` and SDK secret key from the TRTC console ("Application Management → Application Info → Application Overview → SDK Secret Key"), used to publish and subscribe.<br />**Important:** the application must be added to the Linux allowlist first; otherwise no effect picture is produced. Submit a ticket in the Tencent Cloud console or contact technical support to enable it |
 | Reference image | A **publicly reachable** `http(s)` image URL used to generate the effect |
 
 ---

@@ -41,7 +41,7 @@ for macOS and Windows, see `docs/en/Integration.md` and `docs/en/API.md` (Chines
 
 ## Before you start
 
-1. Create a TRTC application and get its **SDKAppID** and secret key
+1. Obtain your application's `SDKAppID` and SDK secret key from the TRTC console ("Application Management → Application Info → Application Overview → SDK Secret Key").
 2. Prepare a **publicly reachable** `http(s)` reference image
 3. Your RTC application has been added to the **Linux allowlist** (submit a ticket in the
    Tencent Cloud console or contact technical support). Without it, no effect picture is
