@@ -1,9 +1,9 @@
-# Real-Time Editing SDK (C/C++) · API reference
+# Real-Time Editing macOS SDK (C/C++) · API reference
 
-> **Last updated**: 2026-11-26　　**SDK version**: 1.4.1　　**Platform**: macOS 11.0 or later (C++17)
+> **Last updated**: 2026-12-14　　**SDK version**: 1.5.0　　**Platform**: macOS 11.0 or later (C++17)
 
 This document describes the public interfaces, parameters, return values, states, and error
-codes of the macOS SDK. The **primary interface on desktop is C++** (section 2); the
+codes of the macOS SDK. The **primary interface on macOS is C++** (section 2); the
 C ABI (`tcloud_effect.h`) is a thin wrapper over it for OBS plugins / pure C hosts
 (sections 3–8). **The built-in link integration (Mode A)** is the second C++ entry point, static library only —
 see section 9. For the integration flow and best practices, see `Integration.md`.
@@ -16,21 +16,7 @@ see section 9. For the integration flow and best practices, see `Integration.md`
 
 ## 1. Interface summary
 
-C++ primary interface (section 2):
-
-| Interface / object | Description |
-|---|---|
-| `TCloudEffect::createEffectClient(options)` | Creates (assembles) a client; invalid parameters throw `TCloudEffectError` |
-| `TCloudEffectClient::start()` | Starts stream creation |
-| `TCloudEffectClient::updateEffect(imageUrl, editingType)` | Switches the reference image and capability |
-| `TCloudEffectClient::stop()` | Sends the stop request and stops billing |
-| `TCloudEffectClient::setOnStateChangeListener` / `setOnErrorListener` / `setLogger` | Registers callbacks |
-| `TCloudEffectClient::getTaskId` / `getEffectUserId` / `getRemainingSeconds` | Read-only identifiers |
-| `TCloudEffectClient::destroy()` / `destroyAndWait(timeoutMs)` | Releases the client; the latter waits for the internal thread |
-
-The C ABI compatibility layer (section 3 onwards) exposes the same capabilities as `tce_*`.
-
-Built-in link integration (Mode A, section 9, `tcloudeffect_realtime.hpp`): the SDK joins, publishes and
+Built-in link integration (Mode A, recommended, section 9, `tcloudeffect_realtime.hpp`): the SDK joins, publishes and
 subscribes by itself; you only push frames in and receive frames out. It is compiled into the
 **same static library** as task management and shares that implementation, so behaviour cannot
 drift.
@@ -40,9 +26,23 @@ drift.
 | `TCloudEffectRealtime::createRealtimeClient(options)` | Creates (assembles) the realtime client; invalid parameters throw `TCloudEffectError` |
 | `TCloudEffectRealtimeClient::createExternalInput(profile, withAudio)` | External-input handle: publish profile plus whether audio goes upstream |
 | `TCloudEffectRealtimeClient::start()` / `stop()` | Start (join → create task → subscribe) / end (unsubscribe → end task → leave) |
-| `TCloudEffectExternalInput::pushVideoFrame` / `pushAudioFrame` | Frame input; the client exposes equivalent methods |
+| `TCloudEffectExternalInput::pushVideoFrame` / `pushAudioFrame` | Frame input; `client` exposes equivalent methods |
 | `TCloudEffectRealtimeClient::setResultStreamListener` | Receives AI video/audio frames |
 | `TCloudEffectRealtimeClient::updateEffect` / `clearEffect` | Switch image (the first call creates the task) / end the task but keep publishing |
+
+Task management C++ primary interface (Mode B, section 2):
+
+| Interface / object | Description |
+|---|---|
+| `TCloudEffect::createEffectClient(options)` | Creates (assembles) a client; invalid parameters throw `TCloudEffectError` |
+| `TCloudEffectClient::start()` | Starts stream creation |
+| `TCloudEffectClient::updateEffect(options)` / `updateEffect(imageUrl, editingType)` | Object form to switch the editing requirement and reference images / legacy positional form |
+| `TCloudEffectClient::stop()` | Sends the stop request and stops billing |
+| `TCloudEffectClient::setOnStateChangeListener` / `setOnErrorListener` / `setLogger` | Registers callbacks |
+| `TCloudEffectClient::getTaskId` / `getEffectUserId` / `getRemainingSeconds` | Read-only identifiers |
+| `TCloudEffectClient::destroy()` / `destroyAndWait(timeoutMs)` | Releases the client; the latter waits for the internal thread |
+
+The C ABI compatibility layer (section 3 onwards) exposes the same capabilities as `tce_*`.
 
 ---
 
@@ -53,11 +53,11 @@ macOS ships two headers and two delivery forms:
 | Header | Language | Linking | Exported surface |
 |---|---|---|---|
 | `tcloud_effect.hpp` | C++17 | **Static library**: `libtcloud_effect.a` | `TCloudEffect*` classes (primary) |
-| `tcloud_effect.h` | C99 | Static library: `libtcloud_effect.a`; `libtcloud_effect.dylib` also works | `tce_*` C ABI (compatibility) |
+| `tcloud_effect.h` | C99 | Dynamic library: `libtcloud_effect.dylib`; static linking also possible | `tce_*` C ABI (compatibility) |
 
-> ⚠️ The C++ interface is **only** available from the static library; the dylib exports only the
-> C ABI. Do not use this header with the dylib, and do not link the static library and the dylib
-> into the same host. The C++ interface requires the same toolchain and runtime
+> ⚠️ The C++ interface is **only** available from the static library; the DLL exports only the
+> C ABI. Do not use this header with the DLL, and do not link the static library and the DLL
+> import library into the same host. The C++ interface requires the same toolchain and runtime
 > library as your application (libc++ on macOS).
 
 The C++ interface mirrors the Web / Android / iOS task-management API word for word. Sections 3–8
@@ -79,10 +79,18 @@ rtc.setAppId(appId)
 
 TCloudEffectOptions options;
 options.setRtcInfo(std::move(rtc))
-       .setImageUrl(imageUrl)
-       .setEditingType(TCloudEffectEditingType::VIRTUAL_TRYON)
+       .setPrompt("Turn the background into a snowy mountain, keep the person and motion")
+       .setModel(TCloudEffectModel::EDITING_VU_V2)      // default is v2; may also be set explicitly
+       .setImageUrls({"https://example.com/ref-1.png"}) // optional, 0~2 images
+       .setEnhancePrompt(true)                          // optional
+       .setResolution(TCloudEffectResolution::P1080)    // optional
        .setModerationLevel(TCloudEffectModerationLevel::STRICT)
-       .setRegion(TCloudEffectRegion::CN);   // optional; defaults to mainland China
+       .setRegion(TCloudEffectRegion::CN);              // optional; defaults to mainland China
+
+// The legacy preset-scenario form still works: use setImageUrl + setEditingType instead.
+// It is mutually exclusive with setPrompt; never set both.
+// options.setImageUrl(imageUrl)
+//        .setEditingType(TCloudEffectEditingType::VIRTUAL_TRYON);
 
 std::unique_ptr<TCloudEffectClient> client =
     TCloudEffect::createEffectClient(std::move(options));   // synchronous; state = IDLE
@@ -100,13 +108,56 @@ signature), without firing any listener. Runtime failures still only go through
 | Member | Description |
 |---|---|
 | `setRtcInfo(value)` | Room and identity information, see below |
-| `setImageUrl(url)` | Reference image: a public `http(s)` URL or `ssupload:?id=…`; **no base64** |
-| `setEditingType(type)` | Editing scenario; must not be `UNSPECIFIED` at creation |
+| `setPrompt(std::string)` | **Exactly one of** `setPrompt` / `setEditingType`. Natural-language description of the target effect; non-empty, at most 1000 characters |
+| `setEditingType(TCloudEffectEditingType)` | **Exactly one of** `setPrompt` / `setEditingType`. Editing scenario; leave it unset when using `prompt` |
+| `setImageUrls(std::vector<std::string>)` | Reference images, at most 2, each a publicly reachable `http(s)` URL; overrides any value set via `setImageUrl` |
+| `setImageUrl(std::string)` | Legacy single reference image; mutually exclusive with `setImageUrls` |
+| `setEnhancePrompt(std::optional<bool>)` | Prompt enhancement; `std::nullopt` = not sent (server default, on). **Applies to the `prompt` path only** |
+| `setModel(TCloudEffectModel)` | Defaults to `EDITING_VU_V2`; only explicit legacy `EDITING_VU_V1` rejects `prompt` |
+| `setResolution(TCloudEffectResolution)` | Output resolution; unset lets the service decide (720p) |
 | `setModerationLevel(level)` | `STRICT` (default) / `OFF` |
 | `setRegion(region)` | `CN` (default) / `GLOBAL` |
 | `setCallbackDispatcher(fn)` | Marshals callbacks onto your thread; see 2.4 |
 
-All setters return the object itself (fluent); matching `getXxx()` accessors exist.
+All setters return the object itself (fluent); matching `getXxx()` accessors exist. Getters for
+optional fields return `std::optional`: `getEditingType()` / `getEnhancePrompt()` /
+`getModel()` / `getResolution()`. Not calling a setter means the field is unset and is not sent.
+
+> **Mutual exclusion**: set exactly one of `prompt` / `editingType`; `imageUrl` and
+> `imageUrls` cannot be set together. The default model is `EDITING_VU_V2`, so `prompt` can be used directly; only explicit `EDITING_VU_V1` rejects `prompt`.
+
+**`TCloudEffectEditingType` values** (there is no `UNSPECIFIED`; unset is `std::nullopt`)
+
+| Enum member | Code | Description |
+|---|---|---|
+| `TCloudEffectEditingType::STYLE_TRANSFER` | `1` | Style rendering |
+| `TCloudEffectEditingType::VIRTUAL_TRYON` | `2` | Virtual try-on |
+| `TCloudEffectEditingType::SUBJECT_REPLACEMENT` | `3` | Subject replacement |
+| `TCloudEffectEditingType::BACKGROUND_REPLACEMENT` | `4` | Background replacement |
+
+**`TCloudEffectModel` values**
+
+| Enum member | Code | Wire value | Description |
+|---|---|---|---|
+| `TCloudEffectModel::EDITING_VU_V1` | `1` | `editing_vu_v1` | Legacy model; does not support `prompt` |
+| `TCloudEffectModel::EDITING_VU_V2` | `2` | `editing_vu_v2` | Supports `prompt` |
+
+> Leaving `model` unset uses `EDITING_VU_V2` by default and sends `Model=editing_vu_v2`;
+> only explicit `EDITING_VU_V1` rejects `prompt` locally.
+>
+> ⚠️ `EDITING_VU_V1` (explicit only) supports **1** reference image only;
+> `EDITING_VU_V2` and newer models support **0~2** images.
+>
+> On v1, `updateEffect` supports at most 1 reference image, and `prompt` is rejected locally; clearing the reference image via the update call is not supported on v1.
+
+**`TCloudEffectResolution` values**
+
+| Enum member | Code | Wire value | Description |
+|---|---|---|---|
+| `TCloudEffectResolution::P720` | `1` | `720p` | 720p |
+| `TCloudEffectResolution::P1080` | `2` | `1080p` | 1080p |
+
+> Leaving `resolution` unset means the field is not sent; the server decides (720p default).
 
 `TCloudEffectRtcInfo`:
 
@@ -129,7 +180,8 @@ All setters return the object itself (fluent); matching `getXxx()` accessors exi
 | Method | Description |
 |---|---|
 | `start()` | Starts creating the task; repeated calls have no effect. Success = `ACTIVE` on `onStateChange` (billing starts) |
-| `updateEffect(imageUrl, editingType)` | Switches image/scenario; returns `TCloudEffectUpdateResult` (local acceptance only) |
+| `updateEffect(const TCloudEffectUpdateOptions&)` | Object form: `{ prompt, imageUrls, enhancePrompt, editingType }`; rules below |
+| `updateEffect(imageUrl, editingType = std::nullopt)` | Legacy positional form: switches image/scenario; returns `TCloudEffectUpdateResult` (local acceptance only) |
 | `stop()` | Ends the task and stops billing; completion is `ENDED`; idempotent |
 | `setOnStateChangeListener(fn)` | `fn(TCloudEffectTaskState)`, new states only; empty function clears |
 | `setOnErrorListener(fn)` | `fn(const std::string& message, const TCloudEffectError& error)`, the only error channel |
@@ -145,6 +197,19 @@ last state yourself in `onStateChange`.
 
 `TCloudEffectUpdateResult`: `ACCEPTED` (sent) / `NOT_READY` (task not ACTIVE; queue and retry) /
 `REJECTED` (local validation failed) / `RELEASED` (task ended).
+
+**`updateEffect` rules**
+
+- Set at most one of `prompt` / `editingType`; if neither is set, the last applied editing
+  requirement is reused.
+- If `TCloudEffectUpdateOptions::setImageUrls` is never called, `ImageUrls` is omitted (the
+  server uses no reference image); calling it with an empty vector sends an explicit empty
+  array; a non-empty array replaces. This differs from the old "omit = keep the current image".
+- `enhancePrompt` applies to the `prompt` path only. The update call does not carry `model`;
+  the model is fixed when the task is created.
+- In the legacy positional form `updateEffect(imageUrl, editingType)`, an empty `imageUrl`
+  omits the reference image (the server clears it), and `std::nullopt` for `editingType` keeps
+  the current value.
 
 ### 2.4 Callback threading and the dispatcher
 
@@ -189,11 +254,13 @@ with `UPPER_SNAKE` members. Name converters match Web / iOS:
 ```cpp
 TCloudEffectTaskStateName(TCloudEffectTaskState::ACTIVE);              // "active"
 TCloudEffectEditingTypeName(TCloudEffectEditingType::VIRTUAL_TRYON);   // "virtual_tryon"
+TCloudEffectModelName(TCloudEffectModel::EDITING_VU_V2);               // "editing_vu_v2"
+TCloudEffectResolutionName(TCloudEffectResolution::P1080);             // "1080p"
 TCloudEffectModerationLevelName(TCloudEffectModerationLevel::OFF);     // "off"
 TCloudEffectRegionName(TCloudEffectRegion::GLOBAL);                    // "global"
 TCloudEffectUpdateResultName(TCloudEffectUpdateResult::NOT_READY);     // "NOT_READY"
 TCloudEffectErrorCodeName(TCloudEffectErrorCode::MEDIA_ERROR);         // "MEDIA_ERROR"
-TCloudEffect::getVersion();                                            // "1.4.1"
+TCloudEffect::getVersion();                                            // "1.5.0"
 ```
 
 ---
@@ -236,8 +303,14 @@ while it is in progress.
 |---|---|---|---|
 | `struct_size` | `size_t` | Yes | Must be **exactly** `sizeof(tce_options)`; it is the ABI handshake and any mismatch fails creation |
 | `rtc_info` | `tce_rtc_info` | Yes | Room and identity information, see 3.3 |
-| `image_url` | `const char*` | Yes | Reference image; a publicly reachable `http(s)` URL or an `ssupload:?id=…` reference |
-| `editing_type` | `int` | Yes | Editing scenario, see 3.5; must not be `TCE_EDITING_TYPE_UNSPECIFIED` |
+| `prompt` | `const char*` | Exactly one of `prompt` / `editing_type` | Natural-language description of the target effect; non-empty, at most 1000 characters. Requires a non-legacy `model` |
+| `editing_type` | `int` | Exactly one of `prompt` / `editing_type` | Editing scenario, see 3.5; `0` = unset (keep it 0 when using `prompt`) |
+| `image_urls` | `const char* const*` | No | Reference-image array, at most 2; when non-NULL it **replaces** `image_url` |
+| `image_urls_count` | `int` | No | Number of `image_urls`, 0~2; non-NULL `image_urls` with count 0 means explicitly no reference image |
+| `image_url` | `const char*` | No | Legacy single reference image; a publicly reachable `http(s)` URL. Do not set it together with `image_urls` |
+| `enhance_prompt` | `int` | No | Prompt enhancement: `-1` = unset (server default), `0` = false, `1` = true; applies to the `prompt` path only |
+| `model` | `int` | Required with `prompt` | Backend model, see 3.5.1; `0` = unset |
+| `resolution` | `int` | No | Output resolution, see 3.5.2; `0` = unset (server defaults to 720p) |
 | `moderation_level` | `int` | No | Content moderation level, see 3.6; defaults to `TCE_MODERATION_STRICT` |
 | `region` | `int` | No | Service region, see 3.8; defaults to `TCE_REGION_CN` |
 | `user_sig_provider` | `tce_user_sig_provider` | Yes | Fetches a userSig on demand, see 3.4. **Static userSigs are no longer accepted** |
@@ -250,10 +323,17 @@ select the mainland China or global backend. Every request authenticates with th
 and the **effect identity** (`effect_user_id`) plus its userSig; the host identity is no longer used
 for task-management authentication.
 
-**Creation fails** (returns `NULL`) when: `struct_size` is too small; `app_id` is empty; `room_id` /
-`anchor_id` / `effect_user_id` are empty or malformed; `anchor_id` equals `effect_user_id`;
-`user_sig_provider` is not set or returns an empty signature for the effect identity; `image_url`
-is invalid; `editing_type` is out of range or `UNSPECIFIED`.
+> ⚠️ **ABI compatibility**: `struct_size` is matched **exactly**. After new fields were added,
+> a caller compiled against an older header fails creation because its `struct_size` no longer
+> matches. When upgrading to 1.5.0 you must **recompile against the new header**; replacing only
+> the shared library is not enough.
+
+**Creation fails** (returns `NULL`) when: `struct_size` does not match; `app_id` is empty;
+`room_id` / `anchor_id` / `effect_user_id` are empty or malformed; `anchor_id` equals
+`effect_user_id`; `user_sig_provider` is not set or returns an empty signature for the effect
+identity; both or neither of `prompt` / `editing_type` are set; `prompt` is used without a
+`model` explicitly set to the legacy model; `image_url` / `image_urls` are invalid; `editing_type`, `model`,
+or `resolution` is out of range.
 
 ### 3.3 `tce_rtc_info`
 
@@ -270,9 +350,11 @@ per `user_id` (task management only ever calls it with `effect_user_id`). The si
 layer needs to join/publish as the host identity is your own responsibility.
 
 > **Important**
-> `anchor_id` and `effect_user_id` must be different values and must not be swapped. If they are
-> equal or swapped, the task goes live and billing starts, but the backend automatically closes
-> the session after about 15 seconds without a video uplink, and no effect picture arrives.
+> `anchor_id` and `effect_user_id` must be different values: when they are equal, C++
+> `createEffectClient` throws `TCloudEffectError` and the C ABI returns `NULL` (creation fails; no
+> task, no billing). They must not be swapped either: a swapped pair is not rejected at creation,
+> but the task goes live and billing starts, and if no video uplink arrives within about 15
+> seconds, the backend automatically closes the session and no effect picture arrives.
 
 ### 3.4 `tce_user_sig_provider`
 
@@ -308,11 +390,33 @@ opt.user_sig_user_data = &sig_cache;
 
 | Enum member | Code | Description |
 |---|---|---|
-| `TCE_EDITING_TYPE_STYLE_TRANSFER` | `1` | Style transfer |
+| `TCE_EDITING_TYPE_STYLE_TRANSFER` | `1` | Style rendering |
 | `TCE_EDITING_TYPE_VIRTUAL_TRYON` | `2` | Virtual try-on |
 | `TCE_EDITING_TYPE_SUBJECT_REPLACEMENT` | `3` | Subject replacement |
 | `TCE_EDITING_TYPE_BACKGROUND_REPLACEMENT` | `4` | Background replacement |
-| `TCE_EDITING_TYPE_UNSPECIFIED` | `0` | API sentinel: invalid on create; means "keep current" in `tce_client_update_effect` |
+
+> The new protocol **has no `UNSPECIFIED` member**: `0` means "unset". At creation, exactly one
+> of `prompt` / `editing_type` must be set. In `tce_client_update_effect` /
+> `tce_client_update_effect_ex`, `editing_type = 0` means "keep the current one" (or switch to
+> `prompt`).
+
+#### 3.5.1 `model` values
+
+Required with `prompt`; `0` = unset.
+
+| Enum member | Code | Wire value | Description |
+|---|---|---|---|
+| `TCE_MODEL_EDITING_VU_V1` | `1` | `editing_vu_v1` | Legacy model; does not support `prompt` |
+| `TCE_MODEL_EDITING_VU_V2` | `2` | `editing_vu_v2` | Supports `prompt` |
+
+#### 3.5.2 `resolution` values
+
+`0` = unset; the server decides (720p default).
+
+| Enum member | Code | Wire value | Description |
+|---|---|---|---|
+| `TCE_RESOLUTION_720P` | `1` | `720p` | 720p |
+| `TCE_RESOLUTION_1080P` | `2` | `1080p` | 1080p |
 
 ### 3.6 `moderation_level` values
 
@@ -336,9 +440,19 @@ opt.rtc_info.room_id         = "room_123";
 opt.rtc_info.anchor_id       = "push_room_123";
 opt.rtc_info.effect_user_id  = "ai_room_123_a1b2";
 
-opt.image_url        = "https://example.com/ref.png";
-opt.editing_type     = TCE_EDITING_TYPE_VIRTUAL_TRYON;
+// Option 1: prompt (recommended) — exactly one of prompt / editing_type
+opt.prompt           = "Turn the background into a snowy mountain, keep the person and motion";
+opt.model            = TCE_MODEL_EDITING_VU_V2;   // default is v2; may also be set explicitly
+const char* refs[]   = {"https://example.com/ref-1.png"};  // optional, 0~2
+opt.image_urls       = refs;
+opt.image_urls_count = 1;
+opt.enhance_prompt   = 1;                          // -1 unset / 0 false / 1 true
+opt.resolution       = TCE_RESOLUTION_1080P;      // optional
 opt.moderation_level = TCE_MODERATION_STRICT;
+
+// Option 2: preset scenario (legacy call still works)
+// opt.image_url    = "https://example.com/ref.png";
+// opt.editing_type = TCE_EDITING_TYPE_VIRTUAL_TRYON;
 
 // The only credential source: per-userId lookup (cached, non-blocking)
 opt.user_sig_provider  = &provide_sig;
@@ -411,8 +525,9 @@ to display them, keep the latest value in the callback.
 
 ### 4.3 `tce_client_update_effect(client, imageUrl, editingType)`
 
-Switches the reference image and the capability. Both are sent in the same request; either one
-may be omitted.
+Legacy positional form: switches the reference image and the capability. Both are sent in the
+same request; either one may be omitted. New code should use the object form
+`tce_client_update_effect_ex` (4.3.1).
 
 ```c
 TCE_API int TCE_CALL tce_client_update_effect(tce_client* client,
@@ -424,8 +539,8 @@ TCE_API int TCE_CALL tce_client_update_effect(tce_client* client,
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `image_url` | `const char*` | No | New reference image, same rules as 3.2; pass `NULL` or `""` to keep the current one |
-| `editing_type` | `int` | No | New editing scenario, same values as 3.5; pass `0` (`TCE_EDITING_TYPE_UNSPECIFIED`) to keep the current one |
+| `image_url` | `const char*` | No | New single reference image, same rules as 3.2; pass `NULL` or `""` to omit the reference image (the server clears it) |
+| `editing_type` | `int` | No | New editing scenario, same values as 3.5; pass `0` (unset) to keep the current one |
 
 **Return value**
 
@@ -451,6 +566,43 @@ if (result == TCE_UPDATE_NOT_READY) {
     // not live yet, or already ended — retry later
 }
 ```
+
+### 4.3.1 Object form `tce_client_update_effect_ex(client, options)`
+
+```c
+TCE_API int TCE_CALL tce_client_update_effect_ex(tce_client* client,
+                                                 const tce_update_options* options);
+```
+
+Parameter struct (zero-initialise it too; `struct_size == sizeof(tce_update_options)`):
+
+```c
+typedef struct tce_update_options {
+    size_t struct_size;
+    const char* prompt;
+    const char* const* image_urls;
+    int image_urls_count;
+    int enhance_prompt;   // -1 = unset / 0 = false / 1 = true
+    int editing_type;     // 0 = unset
+} tce_update_options;
+```
+
+| Field | Type | Description |
+|---|---|---|
+| `prompt` | `const char*` | New full editing requirement; non-empty, at most 1000 characters; set at most one of `prompt` / `editing_type` |
+| `editing_type` | `int` | New preset scenario, same values as 3.5; set at most one of `prompt` / `editing_type` |
+| `image_urls` | `const char* const*` | New reference images, at most 2. `NULL` = omit ImageUrls (the server uses no reference image); non-NULL with count 0 = explicit empty array; a non-empty array replaces |
+| `image_urls_count` | `int` | Number of `image_urls` |
+| `enhance_prompt` | `int` | Applies to the `prompt` path only |
+
+Rules:
+
+- Set at most one of `prompt` / `editing_type`; if neither is set, the last applied editing
+  requirement is reused.
+- Omitting `image_urls` (`NULL`) **clears** the reference image — this differs from the old
+  "omit = keep the current image" behavior.
+- The update call does not carry `model`; the model is fixed when the task is created.
+- Return values and check order are the same as 4.3.
 
 ### 4.4 `tce_client_stop(client)`
 
@@ -487,7 +639,7 @@ Destroys the handle and releases resources. Non-blocking. Note:
   reclaimed before unloading the library.
 
 > ⚠️ Prefer calling `tce_client_destroy()` outside a callback (the header only documents `stop`
-> and `update_effect` as safe inside a callback).
+> and `updateEffect` as safe inside a callback).
 
 ### 4.6 `tce_client_destroy_and_wait(client, timeoutMs)`
 
@@ -502,7 +654,7 @@ Destroys the handle and **blocks** until the internal worker thread has exited. 
 |---|---|---|
 | Blocking | No | Yes, up to `timeout_ms` |
 | Library code still running on return | Possibly, up to one request timeout | No, when it returns 1 |
-| Needed by | — | A host that `dlclose`s the library, e.g. an OBS plugin |
+| Needed by | Ordinary exit | A macOS host that `dlclose`s the library (e.g. an OBS plugin) — confirm the thread has ended before unloading |
 
 - Returns `1`: the worker thread is fully reclaimed and unloading the library is safe;
 - Returns `0`: the wait timed out and requests are still in flight. Do **not** unload the library
@@ -615,12 +767,15 @@ to the Web / Android / iOS contract.
 | Type / function | Description |
 |---|---|
 | `tce_task_state` | Client-side task state (numeric values are the cross-platform contract) |
-| `tce_editing_type` | Editing scenario enum (numeric contract) |
+| `tce_editing_type` | Editing scenario enum (numeric contract; `0` = unset, no `UNSPECIFIED` member) |
+| `tce_model` | Backend model enum (numeric contract; `0` = unset) |
+| `tce_resolution` | Output resolution enum (numeric contract; `0` = unset) |
 | `tce_moderation_level` | Content moderation level enum (numeric contract) |
 | `tce_region` | Service region enum (numeric contract) |
-| `tce_update_result` | Return values of `tce_client_update_effect` |
+| `tce_update_result` | Return values of `tce_client_update_effect` / `_ex` |
 | `tce_error_code` | Error code enum |
 | `tce_options` / `tce_rtc_info` | Creation parameter structs (zero-initialise before use) |
+| `tce_update_options` | Object parameters of `tce_client_update_effect_ex` (zero-initialise before use) |
 | `tce_client` | Opaque handle |
 | `tce_state_listener` / `tce_error_listener` / `tce_log_listener` | Callback function types |
 | `tce_user_sig_provider` | userSig provider function type |
@@ -628,12 +783,14 @@ to the Web / Android / iOS contract.
 | `tce_task_is_billable(int state)` | Whether the state is billing |
 | `tce_error_is_retryable(int code)` | Whether the error code is worth retrying |
 | `tce_task_state_name(int state)` | State → name (`active`, …); `""` for unknown |
-| `tce_editing_type_name(int editing_type)` | Editing scenario → name (`virtual_tryon`, …); `""` for unknown or `UNSPECIFIED` |
+| `tce_editing_type_name(int editing_type)` | Editing scenario → name (`virtual_tryon`, …); `""` for unknown or `0` |
+| `tce_model_name(int model)` | Model → string value (`editing_vu_v2`, …); `""` for unknown or `0` |
+| `tce_resolution_name(int resolution)` | Resolution → string value (`1080p`, …); `""` for unknown or `0` |
 | `tce_moderation_level_name(int level)` | Moderation level → name (`strict` / `off`); `""` for unknown |
 | `tce_region_name(int region)` | Service region → name (`cn` / `global`); `""` for unknown |
 | `tce_update_result_name(int result)` | Update result → name (`ACCEPTED`, …); `""` for unknown |
 | `tce_error_code_name(int code)` | Error code → name (`SERVICE_UNAVAILABLE`, …); `""` for unknown |
-| `tce_version(void)` | Library version, e.g. `"1.4.1"` |
+| `tce_version(void)` | Library version, e.g. `"1.5.0"` |
 
 ---
 
@@ -653,7 +810,7 @@ enum values are a cross-platform contract.
 static std::unique_ptr<TCloudEffectRealtimeClient> createRealtimeClient(
     TCloudEffectRealtimeOptions options);      // throws TCloudEffectError on bad input
 
-static const char* getVersion();               // e.g. "1.4.1"
+static const char* getVersion();               // e.g. "1.5.0"
 ```
 
 Creation is **synchronous**, only assembles, does not start, and triggers **no callbacks**.
@@ -672,19 +829,32 @@ opt.setImageUrl("https://…/ref.png")           // empty = join and publish fir
    .setModerationLevel(TCloudEffectModerationLevel::STRICT)
    .setRegion(TCloudEffectRegion::CN)          // optional; CN is the default
    .setVideoProfile({1280, 720, 24, 1600});
+
+// Alternatively use prompt (recommended): setPrompt + setModel; exactly one of the two,
+// do not call setEditingType at the same time.
+// opt.setPrompt("Turn the background into a snowy mountain, keep the person and motion")
+//    .setModel(TCloudEffectModel::EDITING_VU_V2);
 ```
 
 | Method | Default | Description |
 |---|---|---|
 | `setImageUrl(std::string)` | `""` | An empty string means no reference image is preset |
-| `setEditingType(...)` | `VIRTUAL_TRYON` | Same enum as task management |
+| `setImageUrls(std::vector<std::string>)` | empty | New multi-image form (0~2); overrides `setImageUrl` |
+| `setPrompt(std::string)` | `""` | Natural-language prompt; exactly one of prompt / editingType |
+| `setEditingType(...)` | unset | Exactly one of prompt / editingType; **unset is valid** (keep it unset when using `prompt`) |
+| `setEnhancePrompt(std::optional<bool>)` | unset | Prompt enhancement; applies to the `prompt` path only |
+| `setModel(...)` | `EDITING_VU_V2` | Backend model; unset defaults to `EDITING_VU_V2`; only explicit `EDITING_VU_V1` rejects `prompt` |
+| `setResolution(...)` | unset | Output resolution; unset lets the server decide (720p) |
 | `setModerationLevel(...)` | `STRICT` | Only `STRICT` / `OFF` |
 | `setRegion(...)` | `CN` | Same as task management and Android / iOS; pass `GLOBAL` explicitly for overseas services |
-| `setVideoProfile(...)` | `1280×720@24`, 1600 kbps | Publish parameters; `bitrate = 0` lets TRTC adapt |
+| `setUseSubCloud(bool)` | `true` | Whether to use a TRTC sub-cloud instance; by default the host's own TRTC main instance is untouched; set `false` only when the host does not use the main instance |
+| `setVideoProfile(...)` | `1280×720@24`, 1600 kbps | Publish parameters; `bitrate` defaults to 1600, and `0` falls back to 1600 kbps (no auto-adaptation) |
 | `setCallbackDispatcher(...)` | unset | Same type as task management's `CallbackDispatcher`; when unset, callbacks run on the library's worker thread |
 
-Read-only accessors: `getRtcInfo()` / `getImageUrl()` / `getEditingType()` /
-`getModerationLevel()` / `getRegion()` / `getVideoProfile()` / `getCallbackDispatcher()`.
+Read-only accessors: `getRtcInfo()` / `getImageUrl()` / `getImageUrls()` / `getPrompt()` /
+`getEnhancePrompt()` / `getModel()` / `getResolution()` / `getEditingType()` /
+`getModerationLevel()` / `getRegion()` / `getUseSubCloud()` / `getVideoProfile()` / `getCallbackDispatcher()`.
+Getters for optional fields return `std::optional`.
 
 ### 9.3 `createExternalInput(profile, withAudio = false)`
 
@@ -724,7 +894,7 @@ TCloudEffectExternalInput createExternalInput(const TCloudEffectVideoProfile& pr
 
 | Method | Description |
 |---|---|
-| `start(const TCloudEffectVideoProfile& = {})` | Asynchronous: join (`anchorId`) → wait for the first frame → publish → create task → subscribe `effectUserId` → `LIVE`. An explicit `profile` overrides the publish parameters |
+| `start(const TCloudEffectVideoProfile& = {})` | Asynchronous: join (`anchorId`) → wait for the first frame → publish → create task → subscribe `effectUserId` → `LIVE`. When `profile` has width/height > 0 it overrides the publish parameters; **called with no arguments it uses the default `1280×720@24, 1600 kbps`, which overwrites values set through `createExternalInput` / `setVideoProfile`** — pass the same profile to `start(profile)` to keep it |
 | `stop()` | Unsubscribe → end task (stop billing) → stop publishing → leave. Idempotent, non-blocking |
 | `destroy()` | Releases without waiting; no callback afterwards |
 | `destroyAndWait(int timeoutMs)` → `bool` | Releases and synchronously drains already-queued tasks (it pushes a fence task); **required before the host unloads the library**. ⚠️ `timeoutMs` is currently ignored and it **always returns `true`** — unlike task management's `TCloudEffectClient::destroyAndWait`, which really waits for the thread and returns `false` on timeout |
@@ -740,7 +910,7 @@ TCloudEffectExternalInput createExternalInput(const TCloudEffectVideoProfile& pr
 
 | Method | Description |
 |---|---|
-| `updateEffect(imageUrl, editingType = UNSPECIFIED)` → `TCloudEffectUpdateResult` | Switch image / capability. **Queued while not `LIVE`**. Special case: `imageUrl` empty at creation and the first call carries a URL → the task is created **at that moment** (billing starts then) |
+| `updateEffect(imageUrl, editingType = std::nullopt)` / `updateEffect(const TCloudEffectUpdateOptions&)` → `TCloudEffectUpdateResult` | Switch image / editing requirement. **Queued while not `LIVE`**. Special case: `imageUrl` empty at creation and the first call carries a URL → the task is created **at that moment** (billing starts then) |
 | `clearEffect()` | Ends the effect task but keeps the room and publishing; the picture returns to raw and billing stops |
 
 **Read-only**
@@ -756,11 +926,11 @@ TCloudEffectExternalInput createExternalInput(const TCloudEffectVideoProfile& pr
 ### 9.5 Frames and profile structures
 
 ```cpp
-enum class TCloudEffectPixelFormat : int { I420 = 0, NV12 = 1, BGRA = 2 };
+enum class TCloudEffectPixelFormat : int { I420 = 0, NV12 = 1, BGRA = 2, RGBA = 3 };
 
 struct TCloudEffectVideoFrame {
-    const uint8_t* data[4];    // I420: Y/U/V planes; NV12: Y + interleaved UV; BGRA: one plane
-    uint32_t linesize[4];      // bytes per plane row; 0 means "equal to width"
+    const uint8_t* data[4];    // I420: Y/U/V planes; BGRA / RGBA: one packed plane; NV12 enum reserved but unsupported on input
+    uint32_t linesize[4];      // bytes per plane row; 0 means: I420 Y=width, U/V=width/2; BGRA/RGBA=width×4
     uint32_t width, height;
     TCloudEffectPixelFormat format = TCloudEffectPixelFormat::I420;
     int64_t timestampMs;       // monotonic ms; 0 on input means the library stamps it
@@ -777,6 +947,12 @@ struct TCloudEffectAudioFrame {  // interleaved s16 PCM
 struct TCloudEffectVideoProfile { uint32_t width = 1280, height = 720, frameRate = 24, bitrate = 1600; };
 ```
 
+**Pixel format support**:
+
+- **Input** (`pushVideoFrame`): only `I420` (even width/height and non-null U/V planes), `BGRA`, and
+  `RGBA` are accepted; `NV12` frames are **dropped and logged**.
+- **Output** (`onVideoFrame`): usually `BGRA` (may also be `RGBA` / `I420`) — inspect `frame.format`.
+
 **Input and output share these structures**; the difference is lifetime:
 
 - **Input**: the library copies, so the buffer is yours again as soon as `pushVideoFrame` returns.
@@ -791,13 +967,13 @@ struct TCloudEffectVideoProfile { uint32_t width = 1280, height = 720, frameRate
 | `CAPTURING` | `1` | First local frame received |
 | `CONNECTING` | `2` | Joining / starting to publish |
 | `CREATING` | `3` | Creating the effect task |
-| `LIVE` | `4` | Task live and subscribed — **billing starts here** |
+| `LIVE` | `4` | Task is live (**billing starts**); the result stream is subscribed in the background — success does not change state, timeout is reported as `MEDIA_ERROR` via the error listener |
 | `ENDING` | `5` | Ending |
 | `ENDED` | `6` | Ended |
 | `FAILED` | `7` | Failed; reason in the error listener |
 
-- `LIVE` only means the task is live and the subscription exists; it does **not** guarantee the
-  first frame has reached the host.
+- `LIVE` only means the task is live and billing has started; it does **not** guarantee the
+  subscription exists or that the first frame has reached the host.
 - Use `TCloudEffectRealtimeStateName(state)` for names (`"live"` etc., `""` when unknown).
 - It is **not** task management's `TCE_TASK_STATE_*` (7 states); do not map one onto the other.
 
@@ -831,10 +1007,11 @@ failing in a stub build).
 
 | Date | Version | Notes |
 |---|---|---|
+| 2026-12-14 | 1.5.0 | Added `prompt` / `imageUrls` / `enhancePrompt` / `model` / `resolution`; `prompt` and `editingType` are mutually exclusive; `UNSPECIFIED` removed (unset is `std::nullopt` / `0`); reference images now accept `http(s)` URLs only (`ssupload` removed); `updateEffect` gained the object form `TCloudEffectUpdateOptions`, and omitting `ImageUrls` clears the reference image; C ABI adds `tce_options` fields plus `tce_update_options` / `tce_client_update_effect_ex` (`struct_size` is matched exactly, so consumers must recompile against the new header). |
 | 2026-11-26 | 1.4.1 | Docs: added section 9 "Realtime link (Mode A)" — entry points, options, external-input handle, client methods, frame structures, the 8-state machine, logging and errors, and a control-plane comparison; section 1 gains a realtime entry table. No interface or behavior changes. |
 | 2026-11-26 | 1.4.1 | Docs: added the "Integration Modes and the Two Links" section, clarifying the control-plane responsibilities and the `effectUserId` hand-off, with a control-plane sequence diagram. No interface or behavior changes. |
 | 2026-11-25 | 1.4.0 | Aligned with Web / Android / iOS 1.4.0: static userSigs removed (`user_sig_provider` is required), control-plane requests authenticate as the effect identity, `anchor_id` and `effect_user_id` must differ, media error codes and the public enum-name converters are complete, and the effective region is logged on start. **Added the C++ primary interface (static library only)**; the `tce_*` C ABI remains as a thin wrapper; the troubleshooting endpoint override was removed; the demo now statically links the C++ interface. |
-| 2026-11-20 | 1.0.0 | First release: public C ABI (`tcloud_effect.h`), task state machine, polling and keep-alive, state/error/log callbacks, error-code mapping, and diagnostic logging. Supported on Windows and macOS. |
+| 2026-11-20 | 1.0.0 | First release: public C ABI (`tcloud_effect.h`), task state machine, polling and keep-alive, state/error/log callbacks, error-code mapping, and diagnostic logging. macOS release. |
 
 > The interface contract matches the Android / Web / iOS SDKs shipped in the same batch, so protocol
 > behaviour can be compared across platforms.

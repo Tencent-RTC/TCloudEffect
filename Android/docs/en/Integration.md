@@ -1,6 +1,6 @@
 # Real-Time Editing SDK for Android · Integration
 
-> **SDK version**: 1.4.1　　**Platform**: Android (`minSdk 21`)
+> **Last updated**: 2026-12-14　　**SDK version**: 1.5.0　　**Platform**: Android (`minSdk 21`)
 
 This document is for developers integrating the real-time editing capability into an Android app.
 For parameters, return values, states, and error codes, see `API.md`.
@@ -17,10 +17,14 @@ Four capabilities are available:
 
 | Capability | `editingType` enum member | Description |
 |---|---|---|
-| Style transfer | `TCloudEffectEditingType.STYLE_TRANSFER` | Applies the overall style of the reference image |
+| Style rendering | `TCloudEffectEditingType.STYLE_TRANSFER` | Applies the overall style of the reference image |
 | Virtual try-on | `TCloudEffectEditingType.VIRTUAL_TRYON` | Composes clothing from the reference image onto the person |
 | Subject replacement | `TCloudEffectEditingType.SUBJECT_REPLACEMENT` | Replaces the subject with the one in the reference image |
 | Background replacement | `TCloudEffectEditingType.BACKGROUND_REPLACEMENT` | Replaces the background with the reference image |
+
+Besides the preset scenarios above (`editingType`), you can describe the target effect directly
+with a natural-language prompt (`prompt`). The two are **mutually exclusive** at creation and
+when switching, see 6.2.
 
 ### 1.1 Scope
 
@@ -41,7 +45,9 @@ The SDK offers two entry points:
 The single point of contact between task management and your room layer is **`client.getEffectUserId()`**.
 The effect picture appears in your room under that identity; subscribe to it to receive it.
 
-TRTC is provided by the host (the SDK only declares `compileOnly`); any API-compatible version works.
+TRTC is provided by the host (not bundled with the SDK); any API-compatible version works.
+
+> The built-in link uses a TRTC sub-cloud instance by default (`TCloudEffectRealtimeOptions.useSubCloud = true`), so the host's own TRTC main instance is not occupied and can run its own room at the same time. Set `useSubCloud` to `false` only when the host does not use the TRTC main instance.
 
 ### 1.2 Requirements
 
@@ -72,13 +78,13 @@ Task management is always handled by the SDK. The audio/video link has two integ
 | | Task management | Audio/video link |
 |---|---|---|
 | What it does | Create, switch, and end effect tasks; maintain state and billing | Capture, join, publish, subscribe, render |
-| Credentials | `rtcInfo`: `appId` / `roomId` / `anchorId` / `effectUserId` + `userSig` | Same |
+| Credentials | `rtcInfo`: `appId` / `roomId` / `anchorId` / `effectUserId` + `userSigProvider` | Same |
 | Mode A owned by | The SDK | The SDK's built-in RTC |
 | Mode B owned by | The SDK | Your TRTC |
 | Hand-off | `client.effectUserId` (Mode B subscribes to it) | Handled inside Mode A |
 
 `anchorId` is the host identity that publishes the input stream. `effectUserId` is the effect-picture
-identity that publishes after the task goes live. Both `userSig` values are issued by your business server.
+identity that publishes after the task goes live. Both `userSig` values are issued by your business server and fetched per identity through `userSigProvider(userId)` (the SDK does not accept a static `userSig` field).
 
 #### 1.3.2 Mode A: Built-in Link Integration (Recommended)
 
@@ -150,7 +156,7 @@ sequenceDiagram
 | Item | Description |
 |---|---|
 | Service enabled | No separate activation is required. A single task is capped at 5 minutes in the current version |
-| RTC application | Obtain your application's `SDKAppID` and SDK secret key from the TRTC console ("Application Management → Application Info → Application Overview → SDK Secret Key"), used to publish and subscribe.<br />**Important:** the application must be added to the Linux allowlist first; otherwise no effect picture is produced. Submit a ticket in the Tencent Cloud console or contact technical support to enable it |
+| RTC application | You have an SDKAppID and a secret key, used to publish and subscribe.<br />**Important:** the application must be added to the Linux allowlist first; otherwise no effect picture is produced. Submit a ticket in the Tencent Cloud console or contact technical support to enable it |
 | Reference image | A publicly reachable `http(s)` image URL |
 
 ---
@@ -201,6 +207,11 @@ rt.stop();
 > through the state listener (`CAPTURING` / `LIVE`); failures go only through `onError`.
 > Request permissions in the host app first; the SDK only checks and reports
 > `CAMERA_PERMISSION_DENIED`.
+>
+> `TCloudEffectRealtimeOptions` also supports the prompt form: use `setPrompt(...)` +
+> `setModel(...)` (defaults to `EDITING_VU_V2`; only explicit `EDITING_VU_V1` rejects `prompt`) and optional `setImageUrls(...)` /
+> `setEnhancePrompt(...)` / `setResolution(...)` instead of `setEditingType(...)`. The two
+> editing requirements are mutually exclusive.
 
 **External input (custom capture)**: to avoid the camera / microphone, use
 `rt.createExternalInput(...)` instead of `createCameraInput`, then push
@@ -238,10 +249,16 @@ TCloudEffectRtcInfo rtc = new TCloudEffectRtcInfo(
         appId, roomId, anchorId, effectUserId,
         userId -> sigCache.getOrDefault(userId, ""));
 
-TCloudEffectOptions options = new TCloudEffectOptions(
-        rtc, "https://example.com/ref.png",
-        TCloudEffectEditingType.VIRTUAL_TRYON, TCloudEffectModerationLevel.STRICT)
+TCloudEffectOptions options = new TCloudEffectOptions()
+        .setRtcInfo(rtc)
+        .setPrompt("Turn the background into a snowy mountain, keep the person and motion")
+        .setModel(TCloudEffectModel.EDITING_VU_V2)   // default is v2; may also be set explicitly
+        .setImageUrls(Collections.singletonList("https://example.com/ref-1.png")) // optional, 0~2
         .setRegion(TCloudEffectRegion.GLOBAL); // optional: defaults to CN (mainland China); must set GLOBAL explicitly for overseas services
+
+// Preset scenario form (legacy call still works):
+// new TCloudEffectOptions(rtc, "https://example.com/ref.png",
+//         TCloudEffectEditingType.VIRTUAL_TRYON, TCloudEffectModerationLevel.STRICT)
 
 // create only assembles; set listeners/logging first, then start
 TCloudEffectClient client = TCloudEffect.createEffectClient(options);
@@ -272,20 +289,28 @@ client.start();
 #### 4.2.4 Switching effects
 
 ```java
-TCloudEffectUpdateResult result = client.updateEffect(newImageUrl, TCloudEffectEditingType.STYLE_TRANSFER);
+TCloudEffectUpdateResult result = client.updateEffect(
+        new TCloudEffectUpdateOptions()
+                .setPrompt("Add cyberpunk neon lighting while keeping the person and motion")
+                .setImageUrls(Collections.singletonList(newImageUrl)));
 switch (result) {
     case ACCEPTED:  break;   // request sent
     case NOT_READY: break;   // not live yet — queue and retry
     case REJECTED:  break;   // local validation failed
     case RELEASED:  break;   // task already ended
 }
+
+// Positional form (legacy compatibility):
+// client.updateEffect(newImageUrl, TCloudEffectEditingType.STYLE_TRANSFER);
 ```
 
 > **Important**
-> `ACCEPTED` only means the request was accepted. The switch result is not reported through a
-> separate callback; failures are reported through `setOnErrorListener`. Do not resend just
-> because no receipt arrived — that triggers the switch twice. The switch has taken effect when
-> **the picture changes**.
+> `prompt` and `editingType` are **mutually exclusive**; if neither is set, the last applied
+> editing requirement is reused. **Omitting `imageUrls` (`null`) clears the reference image**;
+> `[]` also clears; an array replaces. `ACCEPTED` only means the request was accepted. The
+> switch result is not reported through a separate callback; failures are reported through
+> `setOnErrorListener`. Do not resend just because no receipt arrived — that triggers the switch
+> twice. The switch has taken effect when **the picture changes**.
 
 #### 4.2.5 Ending a task
 
@@ -300,7 +325,7 @@ client.stop();
 |---|---|
 | `TCloudEffectRealtime.createRealtimeClient(options)` | Realtime: camera + microphone → AI video/audio |
 | `TCloudEffect.createEffectClient(options)` | Creates an effect task |
-| `client.updateEffect(imageUrl, editingType)` | Switches the reference image and capability |
+| `client.updateEffect(options)` / `client.updateEffect(imageUrl, editingType)` | Switches the editing requirement and reference image; the object form is recommended, see 4.2.4 |
 | `client.stop()` | Sends the stop request (idempotent); completion = `ENDED` |
 
 **Read-only properties of `TCloudEffectClient`**
@@ -336,13 +361,43 @@ rtc.setUserSigProvider(userId -> sigCache.get(userId));   // return a cached val
 >   the service automatically ends the task and stops billing; the only option then is to
 >   create a new task.
 
-### 6.2 Reference image
+### 6.2 Reference images and editing requirements
+
+**Reference images**
 
 | Form | Supported | Note |
 |---|---|---|
-| Public URL `https://…/ref.png` | Yes | **Recommended**; reusable across sessions |
+| Public URL `https://…/ref.png` | Yes | **Recommended**; reusable across sessions; at most 2 images, each at most 2048 characters |
+| `ssupload:?id=…` | No | The new protocol accepts http(s) URLs only |
 | `data:image/…;base64,…` | No | Inline images exceed the request body limit |
 | Local file or content URI | No | The service cannot reach a local address |
+
+An invalid reference image makes `TCloudEffect.createEffectClient` return `null` (local
+validation rejects creation); when switching images, `updateEffect` returns `REJECTED`.
+
+**Editing requirements**
+
+Creation must provide exactly one editing requirement; an update may provide at most one, and
+omitting both reuses the last applied requirement:
+
+- `prompt`: a natural-language description, non-empty and at most 1000 characters; using it
+  requires a non-legacy `model` (default is `EDITING_VU_V2`);
+- `editingType`: a preset scenario; the server applies its built-in prompt.
+
+`enhancePrompt` applies to the `prompt` path only; with `editingType` the server decides.
+
+```java
+// Prompt form
+new TCloudEffectOptions()
+        .setRtcInfo(rtc)
+        .setPrompt("Turn the background into a snowy mountain, keep the person and motion")
+        .setModel(TCloudEffectModel.EDITING_VU_V2)
+        .setImageUrls(Collections.singletonList("https://example.com/ref-1.png")); // 0~2, optional
+
+// Preset scenario form (legacy call still works)
+new TCloudEffectOptions(rtc, "https://example.com/ref.png",
+        TCloudEffectEditingType.VIRTUAL_TRYON, TCloudEffectModerationLevel.STRICT);
+```
 
 ### 6.3 Billing and ending
 
@@ -362,6 +417,38 @@ rtc.setUserSigProvider(userId -> sigCache.get(userId));   // return a cached val
 
 Use the default for mainland China; for overseas services you **must explicitly set** `GLOBAL` (otherwise the mainland China backend is used). The endpoint is built into
 the SDK — no extra configuration is needed.
+
+### 6.5 ProGuard / R8 configuration
+
+The SDK's AAR ships consumer ProGuard rules (merged automatically by the Android Gradle Plugin). Once your release build enables code shrinking and obfuscation, the SDK's public API is kept automatically — **no manual keep rules are required**.
+
+**Gradle configuration example**
+
+```gradle
+android {
+    buildTypes {
+        release {
+            minifyEnabled true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+```
+
+With `minifyEnabled true` enabled (AGP uses R8 by default; legacy ProGuard is also supported), no changes to `proguard-rules.pro` are needed.
+
+**Notes**
+
+- Do not remove or override the AAR's consumer rules, and do not shrink or rename the public classes and interfaces under `com.tencent.cloudeffect` (such as `TCloudEffect`, `TCloudEffectClient`, `TCloudEffectOptions`, `TCloudEffectRealtimeOptions`, `TCloudEffectUpdateOptions`, the enums, and the listener interfaces).
+- If you use an unconventional integration flow (for example merging or repackaging the AAR yourself, or obfuscating the SDK separately), make sure those public classes and interfaces are kept. You can use:
+
+  ```proguard
+  -keep public class com.tencent.cloudeffect.* { public *; }
+  -keep public interface com.tencent.cloudeffect.* { *; }
+  ```
+
+- TRTC is a host dependency (not bundled in the AAR and provided by the host). The SDK already declares `-dontwarn com.tencent.trtc.**` and `-dontwarn com.tencent.rtmp.**`; projects that do not include TRTC will not fail to build, and projects using the realtime link must provide the TRTC dependency themselves.
+- If you see `NoSuchMethodError`, `NoSuchFieldError`, or missing `com.tencent.cloudeffect.*` classes after enabling obfuscation, check: whether your custom `proguardFiles` prevents the AAR's consumer rules from taking effect; whether you added `-keep` / `-dontwarn` rules that conflict with the SDK; whether a repackaging tool strips the SDK's public classes.
 
 ---
 
@@ -394,6 +481,7 @@ the SDK — no extra configuration is needed.
 
 | Date | Version | Notes |
 |---|---|---|
+| 2026-12-14 | 1.5.0 | Added prompt-based editing: `prompt`, `imageUrls` (0~2), `enhancePrompt`, `model`, `resolution`; `prompt` and `editingType` are mutually exclusive; removed `TCloudEffectEditingType.UNSPECIFIED` (unset is `null`); reference images now accept http(s) URLs only (`ssupload:` removed); `updateEffect` gained the object form, and omitting `imageUrls` clears the reference image. |
 | 2026-11-26 | 1.4.1 | Docs: added the "Integration Modes and the Two Links" section, clarifying the responsibilities and hand-off between the control plane and the realtime link, with sequence diagrams for Mode A / Mode B. No interface or behavior changes. |
 | 2026-11-20 | 1.4.0 | Added the realtime pipeline: TRTC built in, input camera + microphone to render the AI-processed video + audio into `videoContainer`; the result audio is not played locally by default (to avoid echo); added `TCloudEffectRealtime`, `TCloudEffectVideoProfile` and error codes `CAMERA_PERMISSION_DENIED` / `MEDIA_ERROR`; **breaking change**: removed the static `anchorUserSig` / `effectUserSig` fields and setters — a short-lived signature must now be supplied through `userSigProvider`; control-plane envelope auth now uses `effectUserId` (host signatures no longer leave the client); added Android / iOS external input `createExternalInput` (custom capture).; added result-stream listener `setResultStreamListener` (video/audio; disables auto-rendering) |
 | 2026-11-17 | 1.3.0 | Diagnostics: task logs carry a `[taskId=…]` prefix; failure logs include the error code and RequestId; `setLogger` now receives task-layer logs as well. |
