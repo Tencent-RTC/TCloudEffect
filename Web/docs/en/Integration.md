@@ -1,6 +1,6 @@
 # Real-Time Editing Web SDK · Integration Guide
 
-> **Last updated**: 2026-11-26　　**SDK version**: 1.4.1　　**Platform**: Web (browser)
+> **Last updated**: 2026-12-14　　**SDK version**: 1.5.0　　**Platform**: Web (browser)
 
 This document is for **integrator developers**. It explains how to add real-time editing to your
 own web page.
@@ -20,9 +20,9 @@ Four capabilities are available:
 
 | Capability | `editingType` enum member | Description |
 |---|---|---|
-| Style transfer | `TCloudEffectEditingType.STYLE_TRANSFER` | Applies the overall style of the reference image to the picture |
-| Virtual try-on | `TCloudEffectEditingType.VIRTUAL_TRYON` | Composites clothing from the reference image onto the person in the picture |
-| Subject replacement | `TCloudEffectEditingType.SUBJECT_REPLACEMENT` | Replaces the subject in the picture with the one from the reference image |
+| Style rendering | `TCloudEffectEditingType.STYLE_TRANSFER` | Applies the overall style of the reference image to the picture |
+| Virtual outfit change | `TCloudEffectEditingType.VIRTUAL_TRYON` | Composites clothing from the reference image onto the person in the picture |
+| Character replacement | `TCloudEffectEditingType.SUBJECT_REPLACEMENT` | Replaces the subject in the picture with the character from the reference image |
 | Background replacement | `TCloudEffectEditingType.BACKGROUND_REPLACEMENT` | Replaces the background with the reference image |
 
 ### 1.1 Requirements
@@ -80,13 +80,14 @@ The audio/video link has two integration modes, which differ as follows:
 | | Task management | Audio/video link |
 |---|---|---|
 | What it does | Create, switch, and end effect tasks; maintain state and billing | Capture, join, publish, subscribe, render |
-| Credentials | `rtcInfo`: `appId` / `roomId` / `anchorId` / `effectUserId` + `userSig` | Same |
+| Credentials | `rtcInfo`: `appId` / `roomId` / `anchorId` / `effectUserId` + `userSigProvider` | Same |
 | Mode A owned by | The SDK | The SDK's built-in RTC |
 | Mode B owned by | The SDK | Your RTC |
 | Hand-off | `client.effectUserId` (Mode B subscribes to it) | Handled inside Mode A |
 
 `anchorId` is the host identity that publishes the input stream. `effectUserId` is the effect-picture
-identity that publishes after the task goes live. Both `userSig` values are issued by your business server.
+identity that publishes after the task goes live. Both `userSig` values are issued by your business server
+and fetched per identity through `userSigProvider(userId)` (the SDK does not accept a static `userSig` field).
 
 #### 1.3.2 Mode A: Built-in Link Integration (Recommended)
 
@@ -168,7 +169,7 @@ sequenceDiagram
 ### 3.1 Install
 
 ```bash
-npm i ./sdk/tcloud-effect-web-1.4.1.tgz
+npm i ./sdk/tcloud-effect-web-1.5.0.tgz
 ```
 
 ### 3.2 Import
@@ -196,6 +197,8 @@ The SDK offers two integration modes:
 - **Built-in link integration (recommended)**: RTC built in — input a camera + microphone and the AI-processed video +
   audio is rendered into `videoContainer` (see 4.1).
 - **Self-built link integration**: the SDK only handles the effect task; you join, publish, and subscribe with RTC (see 4.2).
+
+Both modes support two kinds of editing request: `prompt` (recommended) or an `editingType` preset scenario; see 6.2 for usage. The examples below keep the older style so that existing code can be compared easily.
 
 ### 4.1 Quick start (built-in link integration · recommended)
 
@@ -424,16 +427,45 @@ bars.
 > captured size so the picture is not stretched when a camera cannot deliver the requested
 > profile.
 
-### 6.2 Reference image
+### 6.2 Reference images and editing request
+
+**Reference images**
 
 | Form | Supported | Notes |
 |---|---|---|
-| Public URL `https://…/ref.png` | Yes | **Recommended.** Reusable across sessions |
+| Public URL `https://…/ref.png` | Yes | **Recommended.** Reusable across sessions; up to 2 images, each URL up to 2048 characters |
+| `ssupload:?id=…` | No | The new protocol accepts http(s) URLs only |
 | `data:image/…;base64,…` | No | Inline images exceed the request body limit |
 | `blob:` / `file:` | No | The service cannot reach local addresses |
 
 An invalid reference image makes `TCloudEffect.createEffectClient` throw `INVALID_REQUEST` immediately;
-when switching images, `updateEffect` returns `REJECTED`.
+when switching, `updateEffect` returns `REJECTED`.
+
+**Editing request**
+
+When creating, exactly one editing request must be provided. When updating, at most one may be provided; omitting both keeps the last editing request that took effect:
+
+- `prompt`: a natural-language description, non-empty and up to 1000 characters; the default model is v2, so it works directly; unsupported only when the legacy `model` is set explicitly;
+- `editingType`: a preset scenario; the service applies its built-in prompt.
+
+`enhancePrompt` only takes effect on the `prompt` path; with `editingType`, the service decides per scenario whether to enhance.
+
+```js
+// Prompt
+new TCloudEffectOptions({
+  rtcInfo,
+  prompt: 'Turn the background into snowy mountains while preserving human motion',
+  model: TCloudEffectModel.EDITING_VU_V2,
+  imageUrls: ['https://example.com/ref-1.png'], // 0–2 images, optional
+})
+
+// Preset scenario (compatible with older calls)
+new TCloudEffectOptions({
+  rtcInfo,
+  imageUrl: 'https://example.com/ref.png',
+  editingType: TCloudEffectEditingType.VIRTUAL_TRYON,
+})
+```
 
 ### 6.3 Billing and ending
 
@@ -447,8 +479,17 @@ when switching images, `updateEffect` returns `REJECTED`.
 
 ### 6.4 Switching effects
 
-- Switching the reference image and switching the effect type use the same interface,
-  `updateEffect`, and may be sent together.
+- Use `updateEffect` to change the editing effect / reference images:
+
+  ```js
+  client.updateEffect({
+    prompt: 'Add cyberpunk neon lighting while preserving human motion',
+    imageUrls: ['https://example.com/ref-2.png'],
+  })
+  ```
+
+- `prompt` and `editingType` are **pick-one**; when both are omitted, the last editing request that took effect is kept;
+- **Omitting `imageUrls` = no reference image this time (cleared)**; `[]` also clears; an array replaces them;
 - **The switch result is not reported through a callback**: `ACCEPTED` only means the request
   was sent; failures are reported through `setOnErrorListener`. Do not resend just because no
   receipt arrived — that triggers the switch twice.
