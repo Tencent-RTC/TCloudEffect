@@ -1,9 +1,9 @@
-# 实时视频编辑 SDK（C/C++）· 接口文档
+# 实时视频编辑 Windows SDK（C/C++）· 接口文档
 
-> **最近更新时间**：2026-11-26　　**SDK 版本**：1.4.1　　**适用**：Windows 7 SP1 及以上 / macOS 11.0 及以上（C++17）
+> **最近更新时间**：2026-12-14　　**SDK 版本**：1.5.0　　**适用**：Windows 7 SP1 及以上（C++17）
 
-本文描述实时视频编辑 Windows / macOS SDK 的对外接口、参数、返回值、状态与错误码。
-Windows / macOS 的**主接口是 C++ 类接口**（第 2 节）；C ABI（`tcloud_effect.h`）是它之上的
+本文描述实时视频编辑 Windows SDK 的对外接口、参数、返回值、状态与错误码。
+Windows 的**主接口是 C++ 类接口**（第 2 节）；C ABI（`tcloud_effect.h`）是它之上的
 薄包装，供 OBS 插件 / 纯 C 宿主使用（第 3–8 节）。**内置链路接入（方式 A）**是第二个 C++ 入口，
 只随静态库提供，见第 9 节。接入流程与注意事项详见**集成文档**。
 
@@ -14,21 +14,7 @@ Windows / macOS 的**主接口是 C++ 类接口**（第 2 节）；C ABI（`tclo
 
 ## 1. 接口概览
 
-C++ 主接口（第 2 节）：
-
-| 接口 / 对象 | 说明 |
-|---|---|
-| `TCloudEffect::createEffectClient(options)` | 创建（装配）特效客户端，参数非法抛 `TCloudEffectError` |
-| `TCloudEffectClient::start()` | 启动建流 |
-| `TCloudEffectClient::updateEffect(imageUrl, editingType)` | 切换参考图与特效类型 |
-| `TCloudEffectClient::stop()` | 发出结束请求并停止计费 |
-| `TCloudEffectClient::setOnStateChangeListener` / `setOnErrorListener` / `setLogger` | 注册回调 |
-| `TCloudEffectClient::getTaskId` / `getEffectUserId` / `getRemainingSeconds` | 只读标识 |
-| `TCloudEffectClient::destroy()` / `destroyAndWait(timeoutMs)` | 释放客户端；后者等待内部线程退出 |
-
-C ABI 兼容层（第 3 节起）提供同一组能力的 `tce_*` 函数。
-
-内置链路接入（方式 A，第 9 节，`tcloudeffect_realtime.hpp`）：SDK 自己进房、推流、订阅，接入方只喂帧、收帧。
+内置链路接入（方式 A，推荐，第 9 节，`tcloudeffect_realtime.hpp`）：SDK 自己进房、推流、订阅，接入方只喂帧、收帧。
 它与任务管理接口**编在同一个静态库**里，共用同一份实现，行为不会漂移。
 
 | 接口 / 对象 | 说明 |
@@ -40,21 +26,34 @@ C ABI 兼容层（第 3 节起）提供同一组能力的 `tce_*` 函数。
 | `TCloudEffectRealtimeClient::setResultStreamListener` | 收 AI 视频/音频帧 |
 | `TCloudEffectRealtimeClient::updateEffect` / `clearEffect` | 换图（首次调用即建任务）/ 结束任务但保留推流 |
 
+任务管理 C++ 主接口（方式 B，第 2 节）：
+
+| 接口 / 对象 | 说明 |
+|---|---|
+| `TCloudEffect::createEffectClient(options)` | 创建（装配）特效客户端，参数非法抛 `TCloudEffectError` |
+| `TCloudEffectClient::start()` | 启动建流 |
+| `TCloudEffectClient::updateEffect(options)` / `updateEffect(imageUrl, editingType)` | 对象形式切换编辑要求与参考图 / 旧版位置参数形式 |
+| `TCloudEffectClient::stop()` | 发出结束请求并停止计费 |
+| `TCloudEffectClient::setOnStateChangeListener` / `setOnErrorListener` / `setLogger` | 注册回调 |
+| `TCloudEffectClient::getTaskId` / `getEffectUserId` / `getRemainingSeconds` | 只读标识 |
+| `TCloudEffectClient::destroy()` / `destroyAndWait(timeoutMs)` | 释放客户端；后者等待内部线程退出 |
+
+C ABI 兼容层（第 3 节起）提供同一组能力的 `tce_*` 函数。
+
 ---
 
 ## 2. 引入与主接口（C++）
 
-Windows / macOS 提供两个头文件、两种交付形态：
+Windows 提供两个头文件、两种交付形态：
 
 | 头文件 | 语言 | 链接方式 | 导出面 |
 |---|---|---|---|
-| `tcloud_effect.hpp` | C++17 | **静态库**：`tcloud_effect_static.lib` / `libtcloud_effect.a` | `TCloudEffect*` 类接口（主接口） |
-| `tcloud_effect.h` | C99 | DLL：`tcloud_effect.dll`；也可静态链接 | `tce_*` C ABI（兼容层） |
+| `tcloud_effect.hpp` | C++17 | **静态库**：`tcloud_effect_static.lib`（`lib/x64/`、`lib/win32/`） | `TCloudEffect*` 类接口（主接口） |
+| `tcloud_effect.h` | C99 | DLL：`tcloud_effect.dll`（`lib/x64/`、`lib/win32/`）；也可静态链接 | `tce_*` C ABI（兼容层） |
 
 > ⚠️ C++ 接口**只随静态库提供**；DLL 只导出 C ABI。不要把 C++ 头与 DLL 一起使用，
 > 也不要把静态库与 DLL 导入库同时链接进同一个宿主。
-> C++ 接口要求静态链接时使用与应用程序相同的工具链与运行时库（MSVC `/MD` 或 `/MDd`，
-> macOS libc++）。
+> C++ 接口要求静态链接时使用与应用程序相同的工具链与运行时库（MSVC `/MD` 或 `/MDd`）。
 
 C++ 接口与 Web / Android / iOS 的任务管理接口逐字同名；第 3–8 节是 C ABI 兼容层的参考，
 纯 C 宿主（OBS 插件等）按那几节接入即可。
@@ -75,10 +74,18 @@ rtc.setAppId(appId)
 
 TCloudEffectOptions options;
 options.setRtcInfo(std::move(rtc))
-       .setImageUrl(imageUrl)
-       .setEditingType(TCloudEffectEditingType::VIRTUAL_TRYON)
+       .setPrompt("将画面背景变为雪山，保留人物动作")
+       .setModel(TCloudEffectModel::EDITING_VU_V2)      // 默认即 v2；也可显式指定
+       .setImageUrls({"https://example.com/ref-1.png"}) // 选填，0~2 张
+       .setEnhancePrompt(true)                          // 选填
+       .setResolution(TCloudEffectResolution::P1080)    // 选填
        .setModerationLevel(TCloudEffectModerationLevel::STRICT)
-       .setRegion(TCloudEffectRegion::CN);   // 可选；默认中国大陆
+       .setRegion(TCloudEffectRegion::CN);              // 可选；默认中国大陆
+
+// 预设场景的旧调用方式仍然兼容：改用 setImageUrl + setEditingType，
+// 它与 setPrompt 二选一，不能同时设置。
+// options.setImageUrl(imageUrl)
+//        .setEditingType(TCloudEffectEditingType::VIRTUAL_TRYON);
 
 std::unique_ptr<TCloudEffectClient> client =
     TCloudEffect::createEffectClient(std::move(options));   // 同步返回，state = IDLE
@@ -94,13 +101,56 @@ std::unique_ptr<TCloudEffectClient> client =
 | 成员 | 说明 |
 |---|---|
 | `setRtcInfo(value)` | 房间与身份信息，见下表 |
-| `setImageUrl(url)` | 参考图：公网 `http(s)` 地址或 `ssupload:?id=…`；**不接受 base64** |
-| `setEditingType(type)` | 编辑场景；创建时不能是 `UNSPECIFIED` |
+| `setPrompt(std::string)` | 与 `setEditingType` **二选一**。目标效果的自然语言描述，非空、不超过 1000 字 |
+| `setEditingType(TCloudEffectEditingType)` | 与 `setPrompt` **二选一**。编辑场景；使用 `prompt` 时不设置 |
+| `setImageUrls(std::vector<std::string>)` | 参考图，最多 2 张，每张需为公网可访问的 `http(s)` 图片地址；设置后覆盖 `setImageUrl` 的值 |
+| `setImageUrl(std::string)` | 旧版单张参考图；与 `setImageUrls` 互斥 |
+| `setEnhancePrompt(std::optional<bool>)` | 是否启用提示词增强；`std::nullopt` = 不发送（由服务端决定，默认开启）；**只在 `prompt` 路径生效** |
+| `setModel(TCloudEffectModel)` | 默认 `EDITING_VU_V2`；仅显式设置旧版模型 `EDITING_VU_V1` 时不支持 `prompt` |
+| `setResolution(TCloudEffectResolution)` | 输出分辨率；不设置由服务端决定（720p） |
 | `setModerationLevel(level)` | `STRICT`（默认）/ `OFF` |
 | `setRegion(region)` | `CN`（默认）/ `GLOBAL` |
 | `setCallbackDispatcher(fn)` | 把回调投递到指定线程；平台额外，见 2.4 |
 
-所有 setter 返回对象自身，可链式调用；对应 `getXxx()` 读取。
+所有 setter 返回对象自身，可链式调用；对应 `getXxx()` 读取。可选字段的 getter 返回
+`std::optional`：`getEditingType()` / `getEnhancePrompt()` / `getModel()` / `getResolution()`。
+未调用对应 setter 即表示不设置（不发送该字段）。
+
+> **互斥关系**：`prompt` 与 `editingType` 必须且只能设置一个；`imageUrl` 与 `imageUrls`
+> 不能同时设置。默认模型为 `EDITING_VU_V2`，可直接使用 `prompt`；仅显式设置 `EDITING_VU_V1` 时不支持 `prompt`。
+
+**`TCloudEffectEditingType` 取值**（没有 `UNSPECIFIED`；未设置用 `std::nullopt` 表达）
+
+| 枚举成员 | 数值 | 说明 |
+|---|---|---|
+| `TCloudEffectEditingType::STYLE_TRANSFER` | `1` | 风格渲染 |
+| `TCloudEffectEditingType::VIRTUAL_TRYON` | `2` | 虚拟换衣 |
+| `TCloudEffectEditingType::SUBJECT_REPLACEMENT` | `3` | 角色替换 |
+| `TCloudEffectEditingType::BACKGROUND_REPLACEMENT` | `4` | 背景替换 |
+
+**`TCloudEffectModel` 取值**
+
+| 枚举成员 | 数值 | 协议值 | 说明 |
+|---|---|---|---|
+| `TCloudEffectModel::EDITING_VU_V1` | `1` | `editing_vu_v1` | 旧版模型，不支持 `prompt` |
+| `TCloudEffectModel::EDITING_VU_V2` | `2` | `editing_vu_v2` | 支持 `prompt` |
+
+> 不设置 `model` 时默认使用 `EDITING_VU_V2`，请求中发送 `Model=editing_vu_v2`；
+> 只有显式设置 `EDITING_VU_V1` 时不支持 `prompt`（本地拒绝）。
+>
+> ⚠️ `EDITING_VU_V1`（仅显式指定时）只支持 **1 张**参考图；
+> `EDITING_VU_V2` 起支持 **0~2 张**。
+>
+> v1 的 `updateEffect` 只支持 1 张参考图，且不支持 `prompt`（本地拒绝）；v1 下修改接口不支持清空参考图。
+
+**`TCloudEffectResolution` 取值**
+
+| 枚举成员 | 数值 | 协议值 | 说明 |
+|---|---|---|---|
+| `TCloudEffectResolution::P720` | `1` | `720p` | 720p |
+| `TCloudEffectResolution::P1080` | `2` | `1080p` | 1080p |
+
+> 不设置 `resolution` 表示不发送该字段，由服务端决定（默认 720p）。
 
 `TCloudEffectRtcInfo`：
 
@@ -121,7 +171,8 @@ std::unique_ptr<TCloudEffectClient> client =
 | 方法 | 说明 |
 |---|---|
 | `start()` | 开始建流；重复调用无副作用。成功 = `onStateChange` 收到 `ACTIVE`（计费起点） |
-| `updateEffect(imageUrl, editingType)` | 换图/换场景，返回 `TCloudEffectUpdateResult`；只代表本地已下发，不代表服务端已生效 |
+| `updateEffect(const TCloudEffectUpdateOptions&)` | 对象形式：`{ prompt, imageUrls, enhancePrompt, editingType }`，规则见下 |
+| `updateEffect(imageUrl, editingType = std::nullopt)` | 旧版位置参数形式：换图/换场景，返回 `TCloudEffectUpdateResult`；只代表本地已下发，不代表服务端已生效 |
 | `stop()` | 结束任务、停止计费；完成看 `onStateChange` 收到 `ENDED`；幂等 |
 | `setOnStateChangeListener(fn)` | `fn(TCloudEffectTaskState)`，只回调新状态；空函数表示清除 |
 | `setOnErrorListener(fn)` | `fn(const std::string& message, const TCloudEffectError& error)`，唯一错误通道 |
@@ -137,6 +188,15 @@ std::unique_ptr<TCloudEffectClient> client =
 
 `TCloudEffectUpdateResult`：`ACCEPTED`（本地已下发）/ `NOT_READY`（任务未 ACTIVE，建议排队重试）/
 `REJECTED`（本地校验失败）/ `RELEASED`（任务已结束）。
+
+**`updateEffect` 规则**
+
+- `prompt` 与 `editingType` **最多设置一个**；两者都不设置时，沿用上一次生效的编辑要求。
+- `TCloudEffectUpdateOptions::setImageUrls` 未调用 = 本次不使用参考图（服务端清空）；
+  调用并传入空 vector = 显式清空；传入非空数组则替换。这与旧版“不传则保持当前图”不同。
+- `enhancePrompt` 只在 `prompt` 路径生效；修改接口不传 `model`，模型由创建任务时确定。
+- 旧版位置参数形式 `updateEffect(imageUrl, editingType)` 中，`imageUrl` 传空串表示不发送参考图
+  （服务端清空），`editingType` 传 `std::nullopt` 表示沿用当前值。
 
 ### 2.4 回调线程与 dispatcher
 
@@ -157,7 +217,7 @@ options.setCallbackDispatcher([](std::function<void()> task) {
 2. `setOnStateChangeListener` / `setOnErrorListener` / `setLogger`
 3. `start()` —— 异步；收到 `ACTIVE` 即已开播（计费起点）
 4. `updateEffect(...)` / `stop()`
-5. `destroy()`（或析构）；宿主会卸载本库（如 OBS 插件）时必须在卸载前调用
+5. `destroy()`（或析构）；如需在卸载模块前确认工作线程已结束，可在卸载前调用
    `destroyAndWait(timeoutMs)`。
 
 ### 2.6 错误对象
@@ -180,11 +240,13 @@ class TCloudEffectError : public std::exception {
 ```cpp
 TCloudEffectTaskStateName(TCloudEffectTaskState::ACTIVE);              // "active"
 TCloudEffectEditingTypeName(TCloudEffectEditingType::VIRTUAL_TRYON);   // "virtual_tryon"
+TCloudEffectModelName(TCloudEffectModel::EDITING_VU_V2);               // "editing_vu_v2"
+TCloudEffectResolutionName(TCloudEffectResolution::P1080);             // "1080p"
 TCloudEffectModerationLevelName(TCloudEffectModerationLevel::OFF);     // "off"
 TCloudEffectRegionName(TCloudEffectRegion::GLOBAL);                    // "global"
 TCloudEffectUpdateResultName(TCloudEffectUpdateResult::NOT_READY);     // "NOT_READY"
 TCloudEffectErrorCodeName(TCloudEffectErrorCode::MEDIA_ERROR);         // "MEDIA_ERROR"
-TCloudEffect::getVersion();                                            // "1.4.1"
+TCloudEffect::getVersion();                                            // "1.5.0"
 ```
 
 ---
@@ -224,8 +286,14 @@ TCE_API tce_client* TCE_CALL tce_client_create(const tce_options* options);
 |---|---|---|---|
 | `struct_size` | `size_t` | 是 | 必须**精确等于** `sizeof(tce_options)`，用于 ABI 版本握手；不相等时创建失败 |
 | `rtc_info` | `tce_rtc_info` | 是 | 房间与身份信息，见 3.3 |
-| `image_url` | `const char*` | 是 | 参考图地址，需为公网可访问的 `http(s)` 图片地址或 `ssupload:?id=…` |
-| `editing_type` | `int` | 是 | 编辑场景，取值见 3.5；不能是 `TCE_EDITING_TYPE_UNSPECIFIED` |
+| `prompt` | `const char*` | 与 `editing_type` 二选一 | 目标效果的自然语言描述，非空、不超过 1000 字；使用它时必须设置非旧版 `model` |
+| `editing_type` | `int` | 与 `prompt` 二选一 | 编辑场景，取值见 3.5；`0` = 未设置（使用 `prompt` 时保持 0） |
+| `image_urls` | `const char* const*` | 否 | 参考图数组，最多 2 张；非 `NULL` 时**取代** `image_url` |
+| `image_urls_count` | `int` | 否 | `image_urls` 的元素个数，0~2；`image_urls` 非 `NULL` 且 count 为 0 表示显式无参考图 |
+| `image_url` | `const char*` | 否 | 旧版单张参考图，需为公网可访问的 `http(s)` 图片地址；设置 `image_urls` 时不要再设置 |
+| `enhance_prompt` | `int` | 否 | 提示词增强：`-1` = 未设置（服务端默认）、`0` = 关闭、`1` = 开启；只在 `prompt` 路径生效 |
+| `model` | `int` | 使用 `prompt` 时必填 | 后端模型，取值见 3.5.1；`0` = 未设置 |
+| `resolution` | `int` | 否 | 输出分辨率，取值见 3.5.2；`0` = 未设置（服务端默认 720p） |
 | `moderation_level` | `int` | 否 | 内容审核级别，取值见 3.6，默认 `TCE_MODERATION_STRICT` |
 | `region` | `int` | 否 | 服务区域，见 3.8，默认 `TCE_REGION_CN` |
 | `user_sig_provider` | `tce_user_sig_provider` | 是 | userSig 的现取来源，见 3.4；**不再接受静态 userSig** |
@@ -237,10 +305,15 @@ TCE_API tce_client* TCE_CALL tce_client_create(const tce_options* options);
 每次请求使用 `rtc_info` 中的应用 ID 与**特效身份**（`effect_user_id`）及其 userSig 进行鉴权；
 主播身份不再用于任务管理鉴权。
 
-**创建失败的判定**（返回 `NULL` 的情形）：`struct_size` 不足；`app_id` 为空；`room_id` /
+> ⚠️ **ABI 兼容性**：`struct_size` 按**精确相等**匹配，新增字段后旧版头文件编译出的调用方
+> 会因为 `struct_size` 不一致而创建失败。升级到 1.5.0 时必须使用**新的头文件重新编译**，
+> 不能只替换动态库。
+
+**创建失败的判定**（返回 `NULL` 的情形）：`struct_size` 不匹配；`app_id` 为空；`room_id` /
 `anchor_id` / `effect_user_id` 为空或不符合命名规则；`anchor_id` 与 `effect_user_id` 相同；
-未设置 `user_sig_provider` 或 provider 对特效身份返回空；`image_url` 不合法；
-`editing_type` 越界或为 `UNSPECIFIED`。
+未设置 `user_sig_provider` 或 provider 对特效身份返回空；`prompt` 与 `editing_type` 同时设置
+或同时未设置；使用 `prompt` 时显式指定了旧版 `model`；`image_url` / `image_urls`
+不合法；`editing_type`、`model`、`resolution` 越界。
 
 ### 3.3 `tce_rtc_info`
 
@@ -256,8 +329,10 @@ TCE_API tce_client* TCE_CALL tce_client_create(const tce_options* options);
 （任务管理只会用 `effect_user_id` 调用它）；主播身份进房/推流所需的签名由您的 RTC 层自行获取。
 
 > **注意**
-> `anchor_id` 与 `effect_user_id` 应使用不同的身份值，且不可互换。若两者相同或互换，任务会
-> 开播并开始计费，但约 15 秒内没有视频上行时后端会自动关闭会话，无法获取特效画面。
+> `anchor_id` 与 `effect_user_id` 必须使用不同的身份值：两者相同时，C++ `createEffectClient`
+> 会抛出 `TCloudEffectError`、C ABI 返回 `NULL`（创建失败，不建任务、不计费）。两者也不可
+> 互换：互换不会被创建期拦截，但任务开播并开始计费后，若约 15 秒内没有视频上行，后端会
+> 自动关闭会话，无法获取特效画面。
 
 ### 3.4 `tce_user_sig_provider`
 
@@ -291,11 +366,32 @@ opt.user_sig_user_data = &sig_cache;
 
 | 枚举成员 | 数值 | 说明 |
 |---|---|---|
-| `TCE_EDITING_TYPE_STYLE_TRANSFER` | `1` | 风格迁移 |
-| `TCE_EDITING_TYPE_VIRTUAL_TRYON` | `2` | 虚拟试穿 |
-| `TCE_EDITING_TYPE_SUBJECT_REPLACEMENT` | `3` | 主体替换 |
+| `TCE_EDITING_TYPE_STYLE_TRANSFER` | `1` | 风格渲染 |
+| `TCE_EDITING_TYPE_VIRTUAL_TRYON` | `2` | 虚拟换衣 |
+| `TCE_EDITING_TYPE_SUBJECT_REPLACEMENT` | `3` | 角色替换 |
 | `TCE_EDITING_TYPE_BACKGROUND_REPLACEMENT` | `4` | 背景替换 |
-| `TCE_EDITING_TYPE_UNSPECIFIED` | `0` | API 哨兵：创建时非法；`tce_client_update_effect` 时表示沿用当前 |
+
+> 新协议**不再有 `UNSPECIFIED` 成员**：`0` 表示“未设置”。创建时必须且只能设置
+> `prompt` 与 `editing_type` 之一；`tce_client_update_effect` / `tce_client_update_effect_ex`
+> 中 `editing_type = 0` 表示沿用当前（或改用 `prompt`）。
+
+#### 3.5.1 `model` 取值
+
+`0` = 默认 `EDITING_VU_V2`；使用 `prompt` 时不能显式指定 `EDITING_VU_V1`。
+
+| 枚举成员 | 数值 | 协议值 | 说明 |
+|---|---|---|---|
+| `TCE_MODEL_EDITING_VU_V1` | `1` | `editing_vu_v1` | 旧版模型，不支持 `prompt` |
+| `TCE_MODEL_EDITING_VU_V2` | `2` | `editing_vu_v2` | 支持 `prompt` |
+
+#### 3.5.2 `resolution` 取值
+
+`0` = 未设置，由服务端决定（默认 720p）。
+
+| 枚举成员 | 数值 | 协议值 | 说明 |
+|---|---|---|---|
+| `TCE_RESOLUTION_720P` | `1` | `720p` | 720p |
+| `TCE_RESOLUTION_1080P` | `2` | `1080p` | 1080p |
 
 ### 3.6 `moderation_level` 取值
 
@@ -318,9 +414,19 @@ opt.rtc_info.room_id         = "room_123";
 opt.rtc_info.anchor_id       = "push_room_123";
 opt.rtc_info.effect_user_id  = "ai_room_123_a1b2";
 
-opt.image_url        = "https://example.com/ref.png";
-opt.editing_type     = TCE_EDITING_TYPE_VIRTUAL_TRYON;
+// 方式一：prompt（推荐）—— prompt 与 editing_type 二选一
+opt.prompt           = "将画面背景变为雪山，保留人物动作";
+opt.model            = TCE_MODEL_EDITING_VU_V2;   // 默认即 v2；也可显式指定
+const char* refs[]   = {"https://example.com/ref-1.png"};  // 选填，0~2 张
+opt.image_urls       = refs;
+opt.image_urls_count = 1;
+opt.enhance_prompt   = 1;                          // -1 未设置 / 0 关闭 / 1 开启
+opt.resolution       = TCE_RESOLUTION_1080P;      // 选填
 opt.moderation_level = TCE_MODERATION_STRICT;
+
+// 方式二：预设场景（旧调用兼容）
+// opt.image_url    = "https://example.com/ref.png";
+// opt.editing_type = TCE_EDITING_TYPE_VIRTUAL_TRYON;
 
 // 唯一凭证来源：按 userId 现取（查缓存，不阻塞）
 opt.user_sig_provider  = &provide_sig;
@@ -387,7 +493,8 @@ typedef void (TCE_CALL *tce_log_listener)(void* user_data, const char* message);
 
 ### 4.3 `tce_client_update_effect(client, imageUrl, editingType)`
 
-切换参考图与特效类型。两者通过同一接口下发，可只传其中一项。
+旧版位置参数形式：切换参考图与特效类型。两者通过同一接口下发，可只传其中一项。
+推荐新代码使用 4.3.1 的对象形式 `tce_client_update_effect_ex`。
 
 ```c
 TCE_API int TCE_CALL tce_client_update_effect(tce_client* client,
@@ -399,8 +506,8 @@ TCE_API int TCE_CALL tce_client_update_effect(tce_client* client,
 
 | 参数 | 类型 | 是否必填 | 说明 |
 |---|---|---|---|
-| `image_url` | `const char*` | 否 | 新的参考图地址，要求同 3.2；传 `NULL` 或 `""` 则不切换参考图 |
-| `editing_type` | `int` | 否 | 新的编辑场景，取值同 3.5；传 `0`（`TCE_EDITING_TYPE_UNSPECIFIED`）则沿用当前值 |
+| `image_url` | `const char*` | 否 | 新的单张参考图，要求同 3.2；传 `NULL` 或 `""` 表示不发送参考图（服务端清空） |
+| `editing_type` | `int` | 否 | 新的编辑场景，取值同 3.5；传 `0`（未设置）则沿用当前值 |
 
 **返回值**
 
@@ -425,6 +532,41 @@ if (result == TCE_UPDATE_NOT_READY) {
     // 任务尚未开播或已结束，请稍后重试
 }
 ```
+
+### 4.3.1 对象形式 `tce_client_update_effect_ex(client, options)`
+
+```c
+TCE_API int TCE_CALL tce_client_update_effect_ex(tce_client* client,
+                                                 const tce_update_options* options);
+```
+
+参数结构体（同样先零初始化，`struct_size == sizeof(tce_update_options)`）：
+
+```c
+typedef struct tce_update_options {
+    size_t struct_size;
+    const char* prompt;
+    const char* const* image_urls;
+    int image_urls_count;
+    int enhance_prompt;   // -1 = 未设置 / 0 = 关闭 / 1 = 开启
+    int editing_type;     // 0 = 未设置
+} tce_update_options;
+```
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `prompt` | `const char*` | 新的完整编辑要求，非空、不超过 1000 字；与 `editing_type` 最多设置一个 |
+| `editing_type` | `int` | 新的预设场景，取值同 3.5；与 `prompt` 最多设置一个 |
+| `image_urls` | `const char* const*` | 新的参考图，最多 2 张。`NULL` = 不发送参考图（服务端清空）；非 `NULL` 且 count 为 0 = 显式清空；非空数组则替换 |
+| `image_urls_count` | `int` | `image_urls` 的元素个数 |
+| `enhance_prompt` | `int` | 仅 `prompt` 路径生效 |
+
+规则：
+
+- `prompt` 与 `editing_type` 最多设置一个；两者都不设置时，沿用上一次生效的编辑要求。
+- `image_urls` 的“不传（`NULL`）”表示**清空参考图**，与旧版“不传则保持当前图”不同。
+- 修改接口不传 `model`，模型由创建任务时确定。
+- 返回值与判定顺序同 4.3。
 
 ### 4.4 `tce_client_stop(client)`
 
@@ -454,7 +596,7 @@ TCE_API void TCE_CALL tce_client_destroy(tce_client* client);
 - 不等待在途请求：底层线程可能比该调用多存活最多一个请求超时（约 20 秒）。需要在卸载本库
   之前回收线程时，改用 4.6 的 `tce_client_destroy_and_wait()`。
 
-> ⚠️ 建议在回调之外调用 `tce_client_destroy()`（头文件仅声明 `stop` 与 `update` 可在回调内调用）。
+> ⚠️ 建议在回调之外调用 `tce_client_destroy()`（头文件仅声明 `stop` 与 `updateEffect` 可在回调内调用）。
 
 ### 4.6 `tce_client_destroy_and_wait(client, timeoutMs)`
 
@@ -468,7 +610,7 @@ TCE_API int TCE_CALL tce_client_destroy_and_wait(tce_client* client, int timeout
 |---|---|---|
 | 是否阻塞 | 否 | 是（最长 `timeout_ms` 毫秒） |
 | 返回后是否仍有本库代码在跑 | 可能有，最长一个请求超时 | 返回 1 时没有 |
-| 需要它的场景 | Windows 常规退出 | macOS 宿主会 `dlclose` 本库，如 OBS 插件 |
+| 需要它的场景 | 常规退出 | 退出前需要确认工作线程已结束后卸载模块 |
 
 - 返回 `1`：内部线程已完全回收，此后卸载本库是安全的；
 - 返回 `0`：等待超时，仍有请求在途。此时**不要**继续卸载本库——线程会在代码页被 unmap
@@ -576,12 +718,15 @@ typedef void (TCE_CALL *tce_post_fn)(void* user_data, tce_task_fn task, void* ta
 | 类型 / 接口 | 说明 |
 |---|---|
 | `tce_task_state` | 客户端任务状态（数值即对外契约，跨端一致） |
-| `tce_editing_type` | 编辑场景枚举（数值即对外契约） |
+| `tce_editing_type` | 编辑场景枚举（数值即对外契约；`0` = 未设置，无 `UNSPECIFIED` 成员） |
+| `tce_model` | 后端模型枚举（数值即对外契约；`0` = 未设置） |
+| `tce_resolution` | 输出分辨率枚举（数值即对外契约；`0` = 未设置） |
 | `tce_moderation_level` | 内容审核级别枚举（数值即对外契约） |
 | `tce_region` | 服务区域枚举（数值即对外契约） |
-| `tce_update_result` | `tce_client_update_effect` 返回值枚举 |
+| `tce_update_result` | `tce_client_update_effect` / `_ex` 返回值枚举 |
 | `tce_error_code` | 错误码枚举 |
 | `tce_options` / `tce_rtc_info` | 创建参数结构体（零初始化后使用） |
+| `tce_update_options` | `tce_client_update_effect_ex` 的对象参数结构体（零初始化后使用） |
 | `tce_client` | 不透明句柄 |
 | `tce_state_listener` / `tce_error_listener` / `tce_log_listener` | 回调函数类型 |
 | `tce_user_sig_provider` | userSig 现取函数类型 |
@@ -589,12 +734,14 @@ typedef void (TCE_CALL *tce_post_fn)(void* user_data, tce_task_fn task, void* ta
 | `tce_task_is_billable(int state)` | 状态是否处于计费中 |
 | `tce_error_is_retryable(int code)` | 错误码是否建议重试 |
 | `tce_task_state_name(int state)` | 状态 → 名字（`active` 等），未知返回 `""` |
-| `tce_editing_type_name(int editing_type)` | 编辑场景 → 名字（`virtual_tryon` 等），未知或 `UNSPECIFIED` 返回 `""` |
+| `tce_editing_type_name(int editing_type)` | 编辑场景 → 名字（`virtual_tryon` 等），未知或 `0` 返回 `""` |
+| `tce_model_name(int model)` | 模型 → 协议值（`editing_vu_v2` 等），未知或 `0` 返回 `""` |
+| `tce_resolution_name(int resolution)` | 分辨率 → 协议值（`1080p` 等），未知或 `0` 返回 `""` |
 | `tce_moderation_level_name(int level)` | 审核级别 → 名字（`strict` / `off`），未知返回 `""` |
 | `tce_region_name(int region)` | 服务区域 → 名字（`cn` / `global`），未知返回 `""` |
 | `tce_update_result_name(int result)` | 指令结果 → 名字（`ACCEPTED` 等），未知返回 `""` |
 | `tce_error_code_name(int code)` | 错误码 → 名字（`SERVICE_UNAVAILABLE` 等），未知返回 `""` |
-| `tce_version(void)` | 库版本号，如 `"1.4.1"` |
+| `tce_version(void)` | 库版本号，如 `"1.5.0"` |
 
 ---
 
@@ -612,7 +759,7 @@ typedef void (TCE_CALL *tce_post_fn)(void* user_data, tce_task_fn task, void* ta
 static std::unique_ptr<TCloudEffectRealtimeClient> createRealtimeClient(
     TCloudEffectRealtimeOptions options);      // 参数非法抛 TCloudEffectError
 
-static const char* getVersion();               // 例如 "1.4.1"
+static const char* getVersion();               // 例如 "1.5.0"
 ```
 
 创建是**同步**的，只做装配、不启动，也**不触发任何回调**。校验规则与任务管理接口一致：
@@ -630,19 +777,31 @@ opt.setImageUrl("https://…/ref.png")           // 空 = 先只进房推流，�
    .setModerationLevel(TCloudEffectModerationLevel::STRICT)
    .setRegion(TCloudEffectRegion::CN)          // 可选；默认就是中国大陆
    .setVideoProfile({1280, 720, 24, 1600});
+
+// 也可以改用 prompt（推荐）：setPrompt + setModel，二选一，不要同时 setEditingType
+// opt.setPrompt("将画面背景变为雪山，保留人物动作")
+//    .setModel(TCloudEffectModel::EDITING_VU_V2);
 ```
 
 | 方法 | 默认值 | 说明 |
 |---|---|---|
 | `setImageUrl(std::string)` | `""` | 空串表示不预置参考图 |
-| `setEditingType(...)` | `VIRTUAL_TRYON` | 与任务管理接口同名枚举 |
+| `setImageUrls(std::vector<std::string>)` | 空 | 新多图形式（0~2 张），设置后覆盖 `setImageUrl` |
+| `setPrompt(std::string)` | `""` | 自然语言提示词，与 `setEditingType` 二选一 |
+| `setEditingType(...)` | 未设置 | 与 `setPrompt` 二选一；**未设置是合法的**（使用 `prompt` 时保持未设置） |
+| `setEnhancePrompt(std::optional<bool>)` | 未设置 | 提示词增强，仅 `prompt` 路径生效 |
+| `setModel(...)` | `EDITING_VU_V2` | 后端模型；未设置默认 `EDITING_VU_V2`；仅显式 `EDITING_VU_V1` 时不支持 `prompt` |
+| `setResolution(...)` | 未设置 | 输出分辨率；未设置由服务端决定（720p） |
 | `setModerationLevel(...)` | `STRICT` | 只有 `STRICT` / `OFF` |
 | `setRegion(...)` | `CN` | 与任务管理接口、Android / iOS 一致；海外业务显式传 `GLOBAL` |
-| `setVideoProfile(...)` | `1280×720@24`, 1600 kbps | 发布参数；`bitrate = 0` 交给 TRTC 自适应 |
+| `setUseSubCloud(bool)` | `true` | 是否使用 TRTC 子实例；默认不影响宿主自身的 TRTC 主实例，仅确认宿主不使用主实例时可设为 `false` |
+| `setVideoProfile(...)` | `1280×720@24`, 1600 kbps | 发布参数；`bitrate` 默认 1600，传 0 时回退按 1600 kbps 处理（不做自适应） |
 | `setCallbackDispatcher(...)` | 未设置 | 类型同任务管理接口 `CallbackDispatcher`；不设时回调跑在库的工作线程 |
 
-`getRtcInfo()` / `getImageUrl()` / `getEditingType()` / `getModerationLevel()` / `getRegion()` /
-`getVideoProfile()` / `getCallbackDispatcher()` 为对应只读访问。
+`getRtcInfo()` / `getImageUrl()` / `getImageUrls()` / `getPrompt()` / `getEnhancePrompt()` /
+`getModel()` / `getResolution()` / `getEditingType()` / `getModerationLevel()` / `getRegion()` /
+`getUseSubCloud()` / `getVideoProfile()` / `getCallbackDispatcher()` 为对应只读访问；可选字段的 getter 返回
+`std::optional`。
 
 ### 9.3 `createExternalInput(profile, withAudio = false)`
 
@@ -682,7 +841,7 @@ TCloudEffectExternalInput createExternalInput(const TCloudEffectVideoProfile& pr
 
 | 方法 | 说明 |
 |---|---|
-| `start(const TCloudEffectVideoProfile& = {})` | 异步：进房（`anchorId`）→ 等首帧 → 开推 → 建任务 → 订阅 `effectUserId` → `LIVE`。显式传 `profile` 可覆盖发布参数 |
+| `start(const TCloudEffectVideoProfile& = {})` | 异步：进房（`anchorId`）→ 等首帧 → 开推 → 建任务 → 订阅 `effectUserId` → `LIVE`。`profile` 的 width/height 均 > 0 时覆盖已有发布参数；**不传参时使用默认 `1280×720@24, 1600 kbps`，会覆盖之前 `createExternalInput` / `setVideoProfile` 设的值**——要沿用请把同一 profile 再传给 `start(profile)` |
 | `stop()` | 停订阅 → 结束任务（停计费）→ 停推 → 退房。幂等、非阻塞 |
 | `destroy()` | 只释放，不等待；之后不再有任何回调 |
 | `destroyAndWait(int timeoutMs)` → `bool` | 释放，并同步等已排队的任务执行完（内部推一个栅栏任务）；**宿主卸载模块前必须调**。⚠️ `timeoutMs` 当前未生效，**恒返回 `true`**——与任务管理的 `TCloudEffectClient::destroyAndWait` 不同（那个会真正等待线程、超时返回 `false`） |
@@ -698,7 +857,7 @@ TCloudEffectExternalInput createExternalInput(const TCloudEffectVideoProfile& pr
 
 | 方法 | 说明 |
 |---|---|
-| `updateEffect(imageUrl, editingType = UNSPECIFIED)` → `TCloudEffectUpdateResult` | 换图 / 换类型。**未 `LIVE` 时内部排队**。特殊用法：创建时 `imageUrl` 为空、首次调用传非空 URL → 在**这一刻**才建任务（此时才开始计费） |
+| `updateEffect(imageUrl, editingType = std::nullopt)` / `updateEffect(const TCloudEffectUpdateOptions&)` → `TCloudEffectUpdateResult` | 换图 / 换编辑要求。**未 `LIVE` 时内部排队**。特殊用法：创建时 `imageUrl` 为空、首次调用传非空 URL → 在**这一刻**才建任务（此时才开始计费） |
 | `clearEffect()` | 结束特效任务但保持进房与推流，画面回到原始、停止计费 |
 
 **只读**
@@ -714,11 +873,11 @@ TCloudEffectExternalInput createExternalInput(const TCloudEffectVideoProfile& pr
 ### 9.5 帧与参数结构
 
 ```cpp
-enum class TCloudEffectPixelFormat : int { I420 = 0, NV12 = 1, BGRA = 2 };
+enum class TCloudEffectPixelFormat : int { I420 = 0, NV12 = 1, BGRA = 2, RGBA = 3 };
 
 struct TCloudEffectVideoFrame {
-    const uint8_t* data[4];    // I420: Y/U/V 三平面；NV12: Y + UV；BGRA: 单平面
-    uint32_t linesize[4];      // 每平面行字节数；传 0 表示等于 width
+    const uint8_t* data[4];    // I420: Y/U/V 三平面；BGRA / RGBA: 单平面打包；NV12 枚举保留但输入不支持
+    uint32_t linesize[4];      // 每平面行字节数；传 0 时：I420 的 Y=width、U/V=width/2；BGRA/RGBA=width×4
     uint32_t width, height;
     TCloudEffectPixelFormat format = TCloudEffectPixelFormat::I420;
     int64_t timestampMs;       // 单调时钟毫秒；输入传 0 = 库自己打时间戳
@@ -735,6 +894,12 @@ struct TCloudEffectAudioFrame {  // PCM s16 交错
 struct TCloudEffectVideoProfile { uint32_t width = 1280, height = 720, frameRate = 24, bitrate = 1600; };
 ```
 
+**像素格式支持**：
+
+- **输入**（`pushVideoFrame`）：只接受 `I420`（宽高须为偶数且 U/V 平面非空）、`BGRA`、`RGBA`；
+  传入 `NV12` 会被**丢弃并记日志**。
+- **输出**（`onVideoFrame`）：可能为 `I420` / `BGRA` / `RGBA`，具体格式视采集与编码路径而定，请以 `frame.format` 为准。
+
 **输入与输出共用这两个结构**，区别在生命周期：
 
 - **输入**：库内部拷贝，`pushVideoFrame` 返回后宿主可立刻复用缓冲。
@@ -748,12 +913,12 @@ struct TCloudEffectVideoProfile { uint32_t width = 1280, height = 720, frameRate
 | `CAPTURING` | `1` | 已收到首帧本地画面 |
 | `CONNECTING` | `2` | 进房 / 开推中 |
 | `CREATING` | `3` | 建特效任务中 |
-| `LIVE` | `4` | 任务开播且已订阅 —— **计费起点** |
+| `LIVE` | `4` | 任务已开播（**计费起点**）；结果流在后台订阅，订阅成功不改变状态，超时通过错误监听器上报 `MEDIA_ERROR` |
 | `ENDING` | `5` | 结束中 |
 | `ENDED` | `6` | 已结束 |
 | `FAILED` | `7` | 失败，原因见错误监听器 |
 
-- `LIVE` 只表示任务开播且订阅已建立，**不保证第一帧已经到达**宿主。
+- `LIVE` 只表示任务已开播并开始计费，**不保证订阅已建立，也不保证第一帧已经到达**宿主。
 - 状态名用 `TCloudEffectRealtimeStateName(state)`（`"live"` 等，未知返回 `""`）。
 - 与任务管理的 `TCE_TASK_STATE_*`（7 态）**不是同一个枚举**，不要互相映射。
 
@@ -778,7 +943,7 @@ void TCloudEffectRealtimeSetLogSink(void (*sink)(int level, const char* message)
 | 状态快照 | `getState()` 有 | C++ 无（需自己记） |
 | 结束任务但不退房 | `clearEffect()` | — |
 | 依赖 TRTC | 链接期可缺（退化为 stub） | 不需要 |
-| 交付形态 | 仅静态库 | 静态库 + dll/dylib（C ABI） |
+| 交付形态 | 仅静态库 | 静态库 + dll（C ABI） |
 
 ---
 
@@ -786,9 +951,10 @@ void TCloudEffectRealtimeSetLogSink(void (*sink)(int level, const char* message)
 
 | 日期 | 版本 | 说明 |
 |---|---|---|
+| 2026-12-14 | 1.5.0 | 新增 `prompt` / `imageUrls` / `enhancePrompt` / `model` / `resolution`；`prompt` 与 `editingType` 二选一；移除 `UNSPECIFIED`（未设置改用 `std::nullopt` / `0`）；参考图只接受 `http(s)` URL（移除 `ssupload`）；`updateEffect` 新增对象形式 `TCloudEffectUpdateOptions`，且 `ImageUrls` 不传表示清空参考图；C ABI 新增 `tce_options` 字段与 `tce_update_options` / `tce_client_update_effect_ex`（`struct_size` 精确匹配，需用新头文件重新编译）。 |
 | 2026-11-26 | 1.4.1 | 文档：新增第 9 节「实时链路（方式 A）」—— 入口、Options、外部输入句柄、客户端方法、帧结构、8 态状态机、日志与错误、与控制面差异速查；第 1 节概览补充实时链路入口表。未变更接口与行为。 |
 | 2026-11-26 | 1.4.1 | 文档：新增「接入方式与两条链路」章节，明确控制面职责与 `effectUserId` 交接点，并补充控制面接入时序图；未变更接口与行为。 |
 | 2026-11-25 | 1.4.0 | 对齐 Web / Android / iOS 1.4.0：移除静态 userSig（`user_sig_provider` 改为必填）、控制面鉴权身份改为特效身份、强制 `anchor_id` 与 `effect_user_id` 不同、补齐媒体错误码与公开枚举名字转换函数、启动时记录生效区域。**新增 C++ 主接口（仅静态库）**，`tce_*` C ABI 保留为薄包装；移除排障用 endpoint 覆盖项；demo 改为静态链接 C++ 接口。 |
-| 2026-11-20 | 1.0.0 | 首个版本：公开 C ABI（`tcloud_effect.h`）、任务状态机、轮询与保活、状态/错误/日志回调、错误码映射与诊断日志。支持 Windows 与 macOS。 |
+| 2026-11-20 | 1.0.0 | 首个版本：公开 C ABI（`tcloud_effect.h`）、任务状态机、轮询与保活、状态/错误/日志回调、错误码映射与诊断日志。Windows 版本发布。 |
 
 > 接口契约与同批次的 Android / Web / iOS SDK 保持一致，便于跨端对齐协议行为。
