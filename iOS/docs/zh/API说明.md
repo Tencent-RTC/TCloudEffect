@@ -1,6 +1,6 @@
 # 实时视频编辑 iOS SDK · 接口文档
 
-> **最近更新时间**：2026-11-26　　**SDK 版本**：1.4.1　　**适用**：iOS 12.0 及以上
+> **最近更新时间**：2026-12-14　　**SDK 版本**：1.5.0　　**适用**：iOS 12.0 及以上
 
 本文描述实时视频编辑 iOS SDK 的对外接口、参数、返回值、状态与错误码。
 接入流程与注意事项详见**集成文档**（`集成文档.md`）。
@@ -14,7 +14,8 @@
 | `+[TCloudEffectRealtime createRealtimeClient:]` | **内置链路接入**：输入摄像头 + 麦克风，AI 处理后的视频 + 音频渲染到 `videoContainer`（见第 10 节） |
 | `+[TCloudEffect createEffectClient:]` | **自建链路接入**：只创建特效任务，RTC 由接入方自己接 |
 | `-[TCloudEffectClient start]` | 启动建流 |
-| `-[TCloudEffectClient updateEffect:editingType:]` | 切换参考图与特效类型 |
+| `-[TCloudEffectClient updateEffectWithOptions:]` | 切换编辑要求与参考图（对象形式，推荐） |
+| `-[TCloudEffectClient updateEffect:editingType:]` | 切换参考图与编辑场景（旧版位置参数形式） |
 | `-[TCloudEffectClient stop]` | 发出结束请求并停止计费 |
 | `TCloudEffectClient` 只读属性 | 查询任务标识、状态与计费信息 |
 | `client.onStateChangeListener` | 接收任务状态变化 |
@@ -57,11 +58,23 @@
 | 参数 | 类型 | 是否必填 | 说明 |
 |---|---|---|---|
 | `rtcInfo` | `TCloudEffectRtcInfo` | 是 | 房间与身份信息，见 3.3 |
-| `imageUrl` | NSString | 是 | 参考图地址，需为公网可访问的 `http(s)` 图片地址 |
-| `editingType` | `TCloudEffectEditingType` | 是 | 编辑场景，见 3.5；不能是 `TCloudEffectEditingTypeUnspecified` |
+| `prompt` | NSString | 与 `editingType` **二选一** | 目标效果的自然语言描述，非空、不超过 1000 字，见 3.5.3 |
+| `editingType` | `TCloudEffectEditingType` | 与 `prompt` **二选一** | 编辑场景，见 3.5；使用 `prompt` 时不设置 |
+| `imageUrls` | NSArray<NSString *> | 否 | 参考图地址，最多 2 张，每张需为公网可访问的 `http(s)` 图片地址且不超过 2048 字符；仅支持 http(s)，不接受 `ssupload:` / base64 / blob / file；与 `imageUrl` 互斥 |
+| `imageUrl` | NSString | 否 | 旧版单张参考图；设置 `imageUrls` 时请不要再设置 |
+| `enhancePrompt` | NSNumber * | 否 | 是否启用提示词增强；`nil` = 不设置，由服务端决定（开启）；**只在 `prompt` 路径生效** |
+| `model` | `TCloudEffectModel` | `EDITING_VU_V2` | 后端模型，默认 `TCloudEffectModelEditingVuV2`；仅显式 `TCloudEffectModelEditingVuV1` 时不支持 `prompt`，见 3.5.1 |
+| `resolution` | `TCloudEffectResolution` | 否 | 输出分辨率，见 3.5.2；不调用 `setResolution:` 表示不发送（`getResolution` 返回 `NSNumber *`，`nil` = 未设置），由服务端决定（720p） |
 | `moderationLevel` | `TCloudEffectModerationLevel` | 否 | 内容审核级别，见 3.6，默认 `TCloudEffectModerationLevelStrict` |
 | `region` | `TCloudEffectRegion` | 否 | 服务区域，默认 `TCloudEffectRegionCN`；海外业务必须显式设 `TCloudEffectRegionGlobal` |
 | `callbackQueue` | dispatch_queue_t | 否 | 回调队列，默认主队列 |
+
+以上字段也可通过同名 fluent 方法（`setRtcInfo:` / `setPrompt:` / `setEditingType:` /
+`setImageUrls:` / `setImageUrl:` / `setEnhancePrompt:` / `setModel:` / `setResolution:` /
+`setModerationLevel:` / `setRegion:`）逐个设置；fluent 方法返回 options 本身，支持链式调用。
+
+> **互斥关系**：`prompt` 与 `editingType` 必须且只能设置一个；`imageUrl` 与 `imageUrls` 不能同时设置。
+> 默认模型为 `TCloudEffectModelEditingVuV2`，可直接使用 `prompt`；仅显式指定 `TCloudEffectModelEditingVuV1` 时不支持 `prompt`。
 
 **说明**：服务接入地址已内置在 SDK 中，无需配置；用 `region` 选择中国大陆或全球后端。
 每次请求使用 `rtcInfo` 中的应用 ID、特效身份（复用 `effectUserId`）与对应的 userSig 进行鉴权。
@@ -88,8 +101,9 @@
 落在客户端配置里，泄漏即等于主播身份可被冒用；请统一通过 `userSigProvider` 提供短时签名。
 
 > **注意**
-> `anchorId` 与 `effectUserId` 应使用不同的身份值，且不可互换。若两者相同或互换，任务会
-> 开播并开始计费，但约 15 秒内没有视频上行时后端会自动关闭会话，无法获取特效画面。
+> `anchorId` 与 `effectUserId` 必须使用不同的身份值：两者相同时，`createEffectClient` 会
+> 返回 `nil`（创建失败，不建任务、不计费）。两者也不可互换：互换不会被创建期拦截，但任务
+> 开播并开始计费后，若约 15 秒内没有视频上行，后端会自动关闭会话，无法获取特效画面。
 
 ### 3.4 `TCloudEffectUserSigProvider`
 
@@ -120,11 +134,47 @@ rtc.userSigProvider = ^NSString *(NSString *userId) {
 
 | 枚举成员 | 数值 | 说明 |
 |---|---|---|
-| `TCloudEffectEditingTypeStyleTransfer` | `1` | 风格迁移 |
-| `TCloudEffectEditingTypeVirtualTryon` | `2` | 虚拟试穿 |
-| `TCloudEffectEditingTypeSubjectReplacement` | `3` | 主体替换 |
+| `TCloudEffectEditingTypeStyleTransfer` | `1` | 风格渲染 |
+| `TCloudEffectEditingTypeVirtualTryon` | `2` | 虚拟换衣 |
+| `TCloudEffectEditingTypeSubjectReplacement` | `3` | 角色替换 |
 | `TCloudEffectEditingTypeBackgroundReplacement` | `4` | 背景替换 |
-| `TCloudEffectEditingTypeUnspecified` | `0` | API 哨兵：创建时非法；`updateEffect` 时表示沿用当前 |
+
+> **不设置 `editingType`**：创建时表示使用 `prompt`；`updateEffect` 中表示沿用当前值
+> （使用 `updateEffectWithOptions:` 且不设置 `editingType`）。
+
+#### 3.5.1 `model` 取值
+
+`model` 不设置时默认使用 `TCloudEffectModelEditingVuV2`；仅在需要旧版行为时显式设置 `TCloudEffectModelEditingVuV1`。
+
+| 枚举成员 | 数值 | 说明 |
+|---|---|---|
+| `TCloudEffectModelEditingVuV1` | `1` | 旧版模型，不支持 `prompt` |
+| `TCloudEffectModelEditingVuV2` | `2` | 支持 `prompt` |
+
+> `model` 通过 `setModel:` 传入 `TCloudEffectModel`；未设置时默认使用 `TCloudEffectModelEditingVuV2`，请求中发送 `Model=editing_vu_v2`；
+> 只有显式设置 `TCloudEffectModelEditingVuV1` 时才不支持 `prompt`（本地拒绝）。
+>
+> ⚠️ `TCloudEffectModelEditingVuV1`（仅显式指定时）只支持 **1 张**参考图；
+> `TCloudEffectModelEditingVuV2` 起支持 **0~2 张**。
+>
+> v1 的 `updateEffectWithOptions:` 只支持 1 张参考图，且不支持 `prompt`（本地拒绝）；v1 下修改接口不支持清空参考图。
+
+#### 3.5.2 `resolution` 取值
+
+| 枚举成员 | 数值 | 说明 |
+|---|---|---|
+| `TCloudEffectResolutionP720` | `1` | 720p |
+| `TCloudEffectResolutionP1080` | `2` | 1080p |
+
+> `resolution` 通过 `setResolution:` 传入 `TCloudEffectResolution`；未设置时 `getResolution` 返回 `nil`，表示不发送该字段，
+> 由服务端决定（默认 720p）。
+
+#### 3.5.3 `prompt` 规则
+
+- 非空字符串，最长 1000 字；
+- 默认模型为 `TCloudEffectModelEditingVuV2`，支持 `prompt`；仅显式设置 `TCloudEffectModelEditingVuV1` 时在本地拒绝（见 3.5.1）；
+- 创建时必须且只能设置 `prompt` / `editingType` 之一；两者同时设置或同时不设置都会返回 `nil`；
+- `enhancePrompt` 只在 `prompt` 路径生效；使用 `editingType` 时由服务端按场景决定是否增强。
 
 ### 3.6 `moderationLevel` 取值
 
@@ -147,7 +197,18 @@ TCloudEffectRtcInfo *rtc = [[TCloudEffectRtcInfo alloc]
       return cachedSigFor(userId);
   }];
 
-TCloudEffectOptions *options = [[TCloudEffectOptions alloc]
+// 方式一：自然语言提示词（推荐）
+TCloudEffectOptions *options = [[TCloudEffectOptions alloc] init];
+options.rtcInfo = rtc;
+[options setPrompt:@"将画面背景变为雪山，保留人物动作"];
+[options setModel:TCloudEffectModelEditingVuV2];   // 默认即 v2；也可显式指定
+[options setImageUrls:@[@"https://example.com/ref-1.png"]]; // 选填，0~2 张
+[options setEnhancePrompt:@YES];                    // 选填
+[options setResolution:TCloudEffectResolutionP1080]; // 选填
+options.moderationLevel = TCloudEffectModerationLevelStrict;
+
+// 方式二：预设场景（旧调用方式仍然兼容）
+TCloudEffectOptions *legacyOptions = [[TCloudEffectOptions alloc]
     initWithRtcInfo:rtc
            imageUrl:@"https://example.com/ref.png"
         editingType:TCloudEffectEditingTypeVirtualTryon
@@ -192,16 +253,47 @@ TCloudEffectClient *client = [TCloudEffect createEffectClient:options];
 > 当前状态与错误通过 `onStateChangeListener` / `onErrorListener` 回调获取。
 > 如需在界面展示，请在回调中保存最新一份。
 
-### 4.3 `updateEffect:editingType:`
+### 4.3 `updateEffectWithOptions:` / `updateEffect:editingType:`
 
-切换参考图与特效类型。两者通过同一接口下发，可只传其中一项。
+修改编辑效果与参考图。推荐使用对象形式；旧版位置参数形式仍然兼容。
 
-**参数**
+**对象形式（推荐）**
+
+```objc
+TCloudEffectUpdateOptions *update = [[TCloudEffectUpdateOptions alloc] init];
+[update setPrompt:@"为画面增加赛博朋克霓虹光效，保留人物动作"];
+[update setImageUrls:@[@"https://example.com/ref-2.png"]];
+[update setEnhancePrompt:@YES];
+TCloudEffectUpdateResult result = [client updateEffectWithOptions:update];
+```
+
+`TCloudEffectUpdateOptions` 的字段：
+
+| 字段 | 类型 | 是否必填 | 说明 |
+|---|---|---|---|
+| `prompt` | NSString | 与 `editingType` **二选一** | 新的完整编辑要求，非空、不超过 1000 字 |
+| `editingType` | `TCloudEffectEditingType` | 与 `prompt` **二选一** | 新的预设场景，取值同 3.5；不设置表示沿用当前 |
+| `imageUrls` | NSArray<NSString *> | 否 | 新的参考图，最多 2 张，每张需为公网可访问的 `http(s)` 图片地址且不超过 2048 字符。**不设置（`nil`）= 本次不使用参考图（服务端清空）**；传空数组同样表示显式清空；传数组则替换 |
+| `enhancePrompt` | NSNumber * | 否 | 仅 `prompt` 路径生效 |
+
+规则：
+
+- `prompt` 与 `editingType` 最多设置一个；
+- 两者都不设置时，沿用上一次生效的编辑要求（兼容旧调用）；
+- `imageUrls` 的“不设置”表示**清空参考图**，与旧版“不传则保持当前图”不同，请注意；
+- 修改接口不传 `model`，模型由创建任务时确定。
+
+**位置参数形式（兼容旧调用）**
+
+```objc
+TCloudEffectUpdateResult result = [client updateEffect:newImageUrl
+                                                       editingType:TCloudEffectEditingTypeStyleTransfer];
+```
 
 | 参数 | 类型 | 是否必填 | 说明 |
 |---|---|---|---|
-| `imageUrl` | NSString | 否 | 新的参考图地址，要求同 3.2；传 `nil` 则不切换参考图 |
-| `editingType` | `TCloudEffectEditingType` | 否 | 新的编辑场景，取值同 3.5；传 `TCloudEffectEditingTypeUnspecified` 则沿用当前值 |
+| `imageUrl` | NSString | 否 | 新的单张参考图；传 `nil` 则不发送参考图（服务端清空） |
+| `editingType` | `TCloudEffectEditingType` | 否 | 新的预设场景；该形式无法表达“沿用当前”，如需沿用请改用对象形式且不设置 `editingType` |
 
 **返回值**
 
@@ -209,7 +301,7 @@ TCloudEffectClient *client = [TCloudEffect createEffectClient:options];
 |---|---|
 | `TCloudEffectUpdateResultAccepted` | 请求已发出，不代表已生效 |
 | `TCloudEffectUpdateResultNotReady` | 任务当前不在 `TCloudEffectTaskStateActive` 状态，请排队重试 |
-| `TCloudEffectUpdateResultRejected` | 本地校验未通过（参考图或 `editingType` 不合法） |
+| `TCloudEffectUpdateResultRejected` | 本地校验未通过（编辑要求或参考图不合法） |
 | `TCloudEffectUpdateResultReleased` | 任务已结束或处于终态 |
 
 > **注意**
@@ -219,7 +311,7 @@ TCloudEffectClient *client = [TCloudEffect createEffectClient:options];
 
 ```objc
 TCloudEffectUpdateResult result = [client updateEffect:@"https://example.com/ref2.png"
-                                                       editingType:TCloudEffectEditingTypeUnspecified];
+                                                       editingType:TCloudEffectEditingTypeStyleTransfer];
 if (result == TCloudEffectUpdateResultNotReady) {
     // 任务尚未开播或已结束，请稍后重试
 }
@@ -321,6 +413,8 @@ NSString *detail = error.detail;   // 仅用于排障
 | `TCloudEffectError` | 错误对象（继承 `NSError`）：`code` / `message` / `detail` / `isRetryable` |
 | `TCloudEffectTaskState` | 客户端任务状态枚举（数值），另有 `TCloudEffectTaskStateName()` 转状态名 |
 | `TCloudEffectEditingType` | 编辑场景枚举（数值），另有 `TCloudEffectEditingTypeName()` 转场景名 |
+| `TCloudEffectModel` | 后端模型枚举（数值），另有 `TCloudEffectModelName()` 转模型名 |
+| `TCloudEffectResolution` | 输出分辨率枚举（数值），另有 `TCloudEffectResolutionName()` 转分辨率名 |
 | `TCloudEffectModerationLevel` | 内容审核级别枚举（数值），另有 `TCloudEffectModerationLevelName()` 转级别名 |
 | `TCloudEffectRegion` | 服务区域枚举（数值），另有 `TCloudEffectRegionName()` 转区域名 |
 | `TCloudEffectErrorCodeName()` | 错误码 → 错误码名 |
@@ -340,16 +434,31 @@ NSString *detail = error.detail;   // 仅用于排障
 
 ### 10.2 `TCloudEffectRealtimeOptions`
 
-| 属性 | 说明 |
+字段与任务管理 `TCloudEffectOptions` 一致，另多两个渲染容器字段：
+
+| 属性 / 方法 | 说明 |
 |---|---|
 | `rtcInfo` | 房间与身份信息（`TCloudEffectRtcInfo`），必填 |
-| `imageUrl` | 参考图（公网 http(s) URL），必填 |
-| `editingType` | 编辑场景，见 3.5 |
+| `prompt` | 提示词，与 `editingType` **二选一**，见 3.5.3 |
+| `editingType` | 预设场景，与 `prompt` **二选一**，见 3.5 |
+| `imageUrls` | 参考图数组（0~2 张，仅 http(s) URL），与 `imageUrl` 互斥 |
+| `imageUrl` | 旧版单张参考图，选填 |
+| `enhancePrompt` | `NSNumber *`，提示词增强；`nil` = 不设置；仅 `prompt` 路径生效 |
+| `model` | `NSNumber *`（包装 `TCloudEffectModel`）；默认 `TCloudEffectModelEditingVuV2`，仅显式 `V1` 时不支持 `prompt`，见 3.5.1 |
+| `resolution` | `NSNumber *`（包装 `TCloudEffectResolution`），见 3.5.2 |
 | `moderationLevel` | 审核级别，见 3.6；默认 `Strict` |
 | `region` | 服务区域，见 3.2；默认 `CN`，海外业务必须显式设 `TCloudEffectRegionGlobal` |
+| `useSubCloud` | `BOOL`，是否使用 TRTC 子实例；默认 `YES`，不影响宿主自身的 TRTC 主实例，仅确认宿主不使用 TRTC 主实例时可设为 `NO` |
 | `videoContainer` | **AI 结果渲染容器**（`UIView`，与 Web 的 `videoContainer`、Android 的 `ViewGroup` 同义） |
 | `cameraContainer` | 本地摄像头预览容器；可选 |
 | `callbackQueue` | 回调队列；默认主队列 |
+
+以上字段也可通过同名 fluent 方法逐个设置：`setRtcInfo:` / `setPrompt:` / `setEditingType:` /
+`setImageUrls:` / `setImageUrl:` / `setEnhancePrompt:` / `setModel:` / `setResolution:` /
+`setModerationLevel:` / `setRegion:`；fluent 方法返回 options 本身，支持链式调用。
+
+> `prompt` 与 `editingType` 必须且只能设置一个，`imageUrl` 与 `imageUrls` 不能同时设置；
+> 默认模型为 `TCloudEffectModelEditingVuV2`，可直接使用 `prompt`；仅显式设置 `TCloudEffectModelEditingVuV1` 时不支持 `prompt`。
 
 ### 10.3 `TCloudEffectRealtimeClient`
 
@@ -365,7 +474,8 @@ NSString *detail = error.detail;   // 仅用于排障
 | `setResultStreamListener:` | 结果流逐帧回调；**设置后 SDK 停止把结果渲染到 `cameraContainer`** |
 | `start` | 进房 → 推流 → 创建任务 → 订阅；同步返回 client，`Live` 由状态通知 |
 | `stop` | 结束链路并停止计费（幂等） |
-| `updateEffect:editingType:` | 切换参考图与特效类型；任务未建时返回 `NotReady` |
+| `updateEffectWithOptions:` | 对象形式切换编辑要求与参考图；任务未建时返回 `NotReady` |
+| `updateEffect:editingType:` | 旧版位置参数形式切换参考图与编辑场景；任务未建时返回 `NotReady` |
 | `onStateChangeListener` | 实时状态监听（`TCloudEffectRealtimeOnStateChangeListener`），见 10.4 |
 | `onErrorListener` | 唯一错误通道，见第 6 节 |
 | `logger` | 诊断日志 |
@@ -431,7 +541,7 @@ id<TCloudEffectResultStreamListener> listener = ...;
 | `Capturing` | `1` | 已采集本地画面（预览） |
 | `Connecting` | `2` | 进房、推流中 |
 | `Creating` | `3` | 特效任务创建中 |
-| `Live` | `4` | 已开播、已订阅结果（**计费起点**） |
+| `Live` | `4` | 任务已开播（**计费起点**）；结果流在后台订阅，订阅成功不改变状态，超时通过错误回调上报 `MEDIA_ERROR` |
 | `Ending` | `5` | 正在停止 |
 | `Ended` | `6` | 已结束 |
 | `Failed` | `7` | 失败 |
@@ -452,8 +562,9 @@ id<TCloudEffectResultStreamListener> listener = ...;
 ```objc
 TCloudEffectRealtimeOptions *options = [[TCloudEffectRealtimeOptions alloc] init];
 options.rtcInfo = rtcInfo;
-options.imageUrl = imageUrl;
-options.editingType = TCloudEffectEditingTypeVirtualTryon;
+[options setPrompt:@"将画面背景变为雪山，保留人物动作"];
+[options setModel:TCloudEffectModelEditingVuV2];   // 默认即 v2；也可显式指定
+[options setImageUrls:@[@"https://example.com/ref-1.png"]]; // 选填，0~2 张
 options.videoContainer = resultView;     // AI 结果渲染到这里
 options.cameraContainer = previewView;   // 本地预览（可选）
 
@@ -477,6 +588,7 @@ rt.onStateChangeListener = ^(TCloudEffectRealtimeState state) {
 
 | 日期 | 版本 | 说明 |
 |---|---|---|
+| 2026-12-14 | 1.5.0 | 新增 `prompt` / `imageUrls` / `enhancePrompt` / `model` / `resolution`；`prompt` 与 `editingType` 二选一；移除 `TCloudEffectEditingTypeUnspecified`；参考图只接受 http(s) URL（移除 `ssupload:`）；`updateEffect` 新增对象形式 `TCloudEffectUpdateOptions` / `updateEffectWithOptions:`，且 `imageUrls` 不设置表示清空参考图。 |
 | 2026-11-26 | 1.4.1 | 文档：新增「接入方式与两条链路」章节，明确控制面 / 实时链路的职责与交接点，补充方式 A / 方式 B 的接入时序图；未变更接口与行为。 |
 | 2026-11-20 | 1.4.0 | 新增实时链路入口 `TCloudEffectRealtime`：SDK 内置 TRTC，输入摄像头 + 麦克风即可把 AI 处理后的视频 + 音频渲染到 `videoContainer`；结果音频默认不在本地播放（音量置 0，避免回声）；新增 `TCloudEffectVideoProfile`、`TCloudEffectRealtimeState` 与错误码 `CAMERA_PERMISSION_DENIED`、`MEDIA_ERROR`；**破坏性变更**：删除静态 `anchorUserSig` / `effectUserSig` 字段与 setter，改为必须通过 `userSigProvider` 提供短时签名；控制面信封鉴权改用 `effectUserId`（主播签名不再上行）；新增 Android / iOS 外部输入 `createExternalInput`（自定义采集）。；新增结果流监听 `setResultStreamListener`（视频/音频；设置后停止自动渲染） |
 | 2026-11-17 | 1.3.0 | 诊断日志增强：任务日志统一带 TaskId 前缀，失败日志补充错误码与 RequestId；`setLogger` 现在能收到任务层的全部日志。 |
