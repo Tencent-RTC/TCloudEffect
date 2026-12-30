@@ -15,9 +15,12 @@ PORT=8080 node serve.mjs     # different port
 The top-right corner switches between Chinese and English (it defaults to the browser
 language; use `?lang=zh` / `?lang=en` to pin it).
 
-1. Fill in **TRTC App ID**, **SecretKey**, and the editing request (a **prompt** or a preset
-   scenario); reference images are optional (0–2 http(s) URLs). Leave the room ID empty and it
-   is generated for you
+1. Fill in **TRTC App ID**, **SecretKey**, and an editing requirement (**prompt** or a preset
+   scenario); reference images are optional (0–2 http(s) URLs with `editing_vu_v2`, 1 on the legacy
+   and XX models). The model picker offers `editing_vu_v2` / `editing_vu_v1` / `editing_xx_2_2`:
+   the XX model has no prompt enhancement and sends WxH pixel-pair resolutions in the captured
+   orientation. Leave the room ID empty to generate one.
+   (leave the room ID empty and it is generated for you)
 2. Click "Create & connect"
 3. Watch the event log; once the composite result shows up, click "Hang up" —
    **hanging up is what stops billing**

@@ -1,21 +1,23 @@
-English | [简体中文](./README.md)
-
 # Real-Time Editing Web SDK · Delivery package
 
+　Version: **1.6.0**
+
 > Read this page first.
-> For the integration flow see `docs/en/Integration.md`; for parameters, return values, states,
-> and error codes see `docs/en/API.md`.
+> For the integration flow see `docs/Integration.md`; for parameters, return values, states,
+> and error codes see `docs/API.md`.
+> Chinese version: [`README.md`](./README.md)
+
 ## What is inside
 
 | Path | Description |
 |---|---|
 | `docs/en/Integration.md` | Integration guide (English) |
 | `docs/en/API.md` | API reference (English) |
-| `docs/zh/集成文档.md` | Integration guide (Chinese) |
-| `docs/zh/API说明.md` | API reference (Chinese) |
+| `docs/集成文档.md` | Integration guide (Chinese) |
+| `docs/API说明.md` | API reference (Chinese) |
 | `sdk/tcloud-effect-web.js` | Ready-to-use ESM single file |
 | `sdk/tcloud-effect-web.min.js` | Same, minified |
-| `sdk/tcloud-effect-web-1.5.0.tgz` | npm package (`npm i ./sdk/tcloud-effect-web-1.5.0.tgz`) |
+| `sdk/tcloud-effect-web-1.6.0.tgz` | npm package (`npm i ./sdk/tcloud-effect-web-1.6.0.tgz`) |
 | `demo/` | Runnable example page (with its own static server) |
 
 ## Install
@@ -23,7 +25,7 @@ English | [简体中文](./README.md)
 **Using the npm package**
 
 ```bash
-npm i ./sdk/tcloud-effect-web-1.5.0.tgz
+npm i ./sdk/tcloud-effect-web-1.6.0.tgz
 ```
 
 ```js
@@ -55,13 +57,13 @@ const options = new TCloudEffectOptions({
     // short-lived signature issued by your business server and read it from a cache.
     userSigProvider: rtcInfo.userSigProvider,
   }),
-  // Editing request, pick one: prompt (recommended) or editingType
+  // Exactly one of prompt / editingType
   prompt,
-  model: TCloudEffectModel.EDITING_VU_V2,  // must be set explicitly when using prompt
-  imageUrls,                               // 0–2 images, optional
-  enhancePrompt,                                 // optional; only takes effect on the prompt path
-  resolution,                              // optional; unset = service default 720p
-  // Older style: imageUrl, editingType: TCloudEffectEditingType.VIRTUAL_TRYON,
+  model: TCloudEffectModel.EDITING_VU_V2,  // required when using prompt
+  imageUrls,                               // 0~2 with EDITING_VU_V2; 1 on VU V1 and XX models
+  enhancePrompt,                                 // optional; prompt path only
+  resolution,                              // optional; unset = server default 720p
+  // Legacy: imageUrl, editingType: TCloudEffectEditingType.VIRTUAL_TRYON,
 })
 
 const client = TCloudEffect.createEffectClient(options)
@@ -77,6 +79,17 @@ client.stop();   // sends the stop request; observe ENDED
 ⚠️ The backend closes the session if there is no video uplink within ~15 s after going live.
 Publish first, then create the task; if you create first, start publishing within ~15 s.
 
+## Models and reference images
+
+The SDK exposes three models: `editing_vu_v1` (legacy; no prompt, 1 reference image only),
+`editing_vu_v2` (0~2 reference images) and `editing_xx_2_2` (XX model; 1 reference image only).
+Leaving `model` unset defaults to `editing_vu_v2`, so `prompt` works directly; only an explicit legacy model rejects it.
+
+The XX model uses the same interaction flow as VU V2, but has no prompt enhancement and sends
+its output resolution as WxH pixel pairs in the orientation of the captured picture
+(720p → landscape `1280x720` / portrait `720x1280`, 1080p → landscape `1920x1088` /
+portrait `1088x1920`). See `docs/API.md` for the enum names and values on each platform.
+
 ## Three things to remember when integrating
 
 1. **Publish first, then create**: join your own RTC room and start publishing (and confirm it
@@ -87,8 +100,8 @@ Publish first, then create the task; if you create first, start publishing withi
    returning synchronously only assembles the client; it does not start the stream, and billing
    has not begun). `client.stop()` is the **only** way to stop
    billing (it is idempotent).
-3. **Reference images: up to 2, public `http(s)` URLs only** — no local images, no inline base64,
-   and `ssupload:` is no longer accepted.
+3. **At most 2 reference images (1 on VU V1 and XX models), public `http(s)` URLs only** — no local images, no inline
+   base64, and no `ssupload:` references.
 
 ## Subscribing: keep two paths
 

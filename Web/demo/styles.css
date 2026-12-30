@@ -147,6 +147,8 @@ label {
   text-transform: none;
   color: var(--text);
 }
+/* ⚠️ 上面的 display:flex 会盖掉浏览器默认的 [hidden]，不显式恢复的话隐藏开关无效 */
+.inline-check[hidden] { display: none; }
 .inline-check input[type="checkbox"] { width: auto; margin: 0; }
 
 input, select, textarea, button {
@@ -262,12 +264,30 @@ button.danger { background: linear-gradient(135deg, #ef4444, #b91c1c); }
 
 /* ---------- 视频 ---------- */
 
-.video-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 14px;
+.video-player {
+  width: 720px;
+  max-width: 100%;
+  margin: 0 auto;
+  border: 1px solid var(--border-soft);
+  border-radius: 12px;
+  overflow: hidden;
 }
-.video-box { border: 1px solid var(--border-soft); border-radius: 12px; overflow: hidden; }
+.video-stage-wrap { position: relative; }
+.local-pip {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  z-index: 2;
+  width: 200px;
+  max-width: 34%;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #0b0f16;
+  box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.65);
+}
+/* demo 里本地预览与合成结果都按自拍视角左右镜像；只翻 UI 显示，不改采集 / 推流方向 */
+.video-stage video { transform: scaleX(-1); }
 .video-title {
   display: flex;
   align-items: center;
@@ -347,5 +367,5 @@ pre.session {
 @media (max-width: 900px) {
   main { padding: 14px 12px 32px; }
   h1 { font-size: 22px; }
-  .video-grid { grid-template-columns: 1fr; }
+  .local-pip { width: 140px; top: 8px; right: 8px; }
 }

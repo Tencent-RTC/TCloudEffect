@@ -49,17 +49,16 @@ export const EN = {
   '自动生成。数字与字符串是两个不同的房间，这里统一按字符串。':
     'Generated automatically. Numeric and string room IDs are different rooms; this page always uses a string.',
   '编辑方式': 'Editing mode',
-  '提示词（推荐）': 'Prompt (recommended)',
   '预设场景': 'Preset scenario',
   '提示词': 'Prompt',
-  '非空，不超过 1000 字。': 'Non-empty, at most 1000 characters.',
+  '非空，不超过 4096 字符。': 'Non-empty, at most 4096 characters.',
   '后端模型': 'Backend model',
-  'v1：预设场景 + 1 张参考图；v2：提示词或预设场景 + 最多 2 张参考图，支持提示词增强与输出分辨率。':
-    'v1: preset scenario + 1 reference image; v2: prompt or preset scenario + up to 2 reference images, with prompt enhancement and output resolution.',
+  'v1：预设场景 + 1 张参考图；v2：提示词或预设场景 + 最多 2 张参考图，支持提示词增强与输出分辨率。xx22：提示词或预设场景 + 1 张参考图，分辨率按 WxH 下发。':
+    'v1: preset scenario + 1 reference image; v2: prompt or preset scenario + up to 2 reference images, with prompt enhancement and output resolution. xx22: prompt or preset scenario + 1 reference image, with WxH output resolution.',
   '启用提示词增强': 'Enable prompt enhancement',
   '参考图 URL（逗号分隔）': 'Image URLs (comma-separated)',
-  '选填；公网 http(s)。v1 最多 1 张，v2 最多 2 张；不填表示不使用参考图。':
-    'Optional; public http(s). v1 allows 1 image, v2 allows up to 2; leave empty to use no reference image.',
+  '选填；公网 http(s)。v1 与 xx22 最多 1 张，v2 最多 2 张；不填表示不使用参考图。':
+    'Optional; public http(s). v1 and xx22 allow 1 image, v2 allows up to 2; leave empty to use no reference image.',
   '输出分辨率': 'Output resolution',
   '服务区域': 'Service region',
   '中国大陆（默认）': 'Mainland China (default)',
@@ -105,10 +104,11 @@ export const EN = {
   '❌ 房间号不能为空': '❌ Room ID is required',
   '❌ 参考图最多 2 张': '❌ At most 2 reference images',
   '❌ v1 最多支持 1 张参考图': '❌ v1 supports at most 1 reference image',
+  '❌ 该模型最多支持 1 张参考图': '❌ This model supports at most 1 reference image',
   '❌ 参考图 URL 非法（只接受公网 http(s) URL）':
     '❌ Invalid reference image URL (public http(s) URL only)',
   '❌ 提示词不能为空': '❌ Prompt is required',
-  '❌ 提示词不能超过 1000 字': '❌ The prompt must be at most 1000 characters',
+  '❌ 提示词不能超过 4096 字符': '❌ The prompt must be at most 4096 characters',
   '❌ 提示词不能使用 editing_vu_v1，请选择 editing_vu_v2':
     '❌ Prompts cannot use editing_vu_v1; choose editing_vu_v2',
   '❌ 编辑场景取值非法': '❌ Invalid editing type',

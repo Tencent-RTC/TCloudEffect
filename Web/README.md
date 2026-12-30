@@ -1,21 +1,22 @@
-简体中文 | [English](./README.en.md)
-
 # 实时视频编辑 Web SDK · 交付包
 
+　版本：**1.6.0**
+
 > 先读这一页。
-> 接入流程见 `docs/zh/集成文档.md`；接口参数、返回值、状态与错误码见 `docs/zh/API说明.md`。
+> 接入流程见 `docs/集成文档.md`；接口参数、返回值、状态与错误码见 `docs/API说明.md`。
+> 英文版：[`README.en.md`](./README.en.md)
 
 ## 包里有什么
 
 | 路径 | 说明 |
 |---|---|
-| `docs/zh/集成文档.md` | 集成文档：接入顺序、接入流程、计费、注意事项 |
-| `docs/zh/API说明.md` | 接口说明：参数、返回值、状态、错误码 |
+| `docs/集成文档.md` | 集成文档：接入顺序、接入流程、计费、注意事项 |
+| `docs/API说明.md` | 接口说明：参数、返回值、状态、错误码 |
 | `docs/en/Integration.md` | 集成文档 · 英文版 |
 | `docs/en/API.md` | 接口说明 · 英文版 |
 | `sdk/tcloud-effect-web.js` | 可直接引用的 ESM 单文件 |
 | `sdk/tcloud-effect-web.min.js` | 同上，压缩版 |
-| `sdk/tcloud-effect-web-1.5.0.tgz` | npm 包（`npm i ./sdk/tcloud-effect-web-1.5.0.tgz`） |
+| `sdk/tcloud-effect-web-1.6.0.tgz` | npm 包（`npm i ./sdk/tcloud-effect-web-1.6.0.tgz`） |
 | `demo/` | 可跑的示例页面（自带静态服务） |
 
 ## 引入
@@ -23,7 +24,7 @@
 **用 npm 包**
 
 ```bash
-npm i ./sdk/tcloud-effect-web-1.5.0.tgz
+npm i ./sdk/tcloud-effect-web-1.6.0.tgz
 ```
 
 ```js
@@ -54,10 +55,10 @@ const options = new TCloudEffectOptions({
     // 必填：(userId) => userSig。SDK 每个请求现取，请返回业务服务器签发的短时签名并从缓存读取。
     userSigProvider: rtcInfo.userSigProvider,
   }),
-  // 编辑要求二选一：prompt（推荐）或 editingType
+  // 编辑要求二选一：prompt 或 editingType
   prompt,
-  model: TCloudEffectModel.EDITING_VU_V2,  // 使用 prompt 时必须显式指定
-  imageUrls,                               // 0~2 张，可省略
+  model: TCloudEffectModel.EDITING_VU_V2,  // 默认为 VU V2；也可显式指定
+  imageUrls,                               // EDITING_VU_V2 下 0~2 张；VU V1 与 XX 模型只 1 张
   enhancePrompt,                                 // 可选，仅 prompt 路径生效
   resolution,                              // 可选，不设置 = 服务端默认 720p
   // 旧写法：imageUrl, editingType: TCloudEffectEditingType.VIRTUAL_TRYON,
@@ -75,6 +76,16 @@ client.stop();   // 发出结束请求；结束以状态 ENDED 为准
 
 ⚠️ 任务开播后约 15 秒内要有视频上行，否则后端会自动关闭会话。推荐**先推流再创建任务**；若先建任务，请在 15 秒内开始推流。
 
+## 模型与参考图
+
+SDK 提供三个模型：`editing_vu_v1`（旧版，不支持提示词、只 1 张参考图）、`editing_vu_v2`
+（0~2 张参考图）与 `editing_xx_2_2`（XX 模型，只 1 张参考图）。不设置 `model` 时默认 `editing_vu_v2`，
+可直接使用 `prompt`；仅显式设置旧版模型时不支持。
+
+XX 模型与 VU V2 走同一套交互流程，但没有提示词增强能力，输出分辨率会按采集画面方向转成
+WxH 像素对（720p → 横屏 `1280x720` / 竖屏 `720x1280`，1080p → 横屏 `1920x1088` / 竖屏 `1088x1920`）。
+各端枚举名与数值见 `docs/API说明.md`。
+
 ## 集成时要记住的三件事
 
 1. **推荐先推流、后建流**：先自己的 RTC 进房推流（并确认**真的推起来了**）→ 再 `createEffectClient` →
@@ -82,7 +93,7 @@ client.stop();   // 发出结束请求；结束以状态 ENDED 为准
    期间没有画面。
 2. **`setOnStateChangeListener` 收到 `ACTIVE` = 计费开始**（`createEffectClient(...)` 同步返回只完成对象装配，尚未建流，也未开始计费）；
    `client.stop()` 是**唯一**停止计费的动作（幂等）。
-3. **参考图最多 2 张，只收公网 `http(s)` URL** —— 不接受本地图片、不接受 base64 内联，也不再接受 `ssupload:`。
+3. **参考图最多 2 张（VU V1 与 XX 模型只 1 张），只收公网 `http(s)` URL** —— 不接受本地图片、不接受 base64 内联，也不再接受 `ssupload:`。
 
 ## 订阅特效画面要留两条路
 

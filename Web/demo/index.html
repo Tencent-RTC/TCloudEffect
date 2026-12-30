@@ -55,13 +55,14 @@ node serve.mjs</pre>
       <select id="model">
         <option value="2" selected>editing_vu_v2</option>
         <option value="1">editing_vu_v1</option>
+        <option value="3">editing_xx_2_2</option>
       </select>
-      <div class="field-hint" data-i18n="v1：预设场景 + 1 张参考图；v2：提示词或预设场景 + 最多 2 张参考图，支持提示词增强与输出分辨率。">v1：预设场景 + 1 张参考图；v2：提示词或预设场景 + 最多 2 张参考图，支持提示词增强与输出分辨率。</div>
+      <div class="field-hint" data-i18n="v1：预设场景 + 1 张参考图；v2：提示词或预设场景 + 最多 2 张参考图，支持提示词增强与输出分辨率。xx22：提示词或预设场景 + 1 张参考图，分辨率按 WxH 下发。">v1：预设场景 + 1 张参考图；v2：提示词或预设场景 + 最多 2 张参考图，支持提示词增强与输出分辨率。xx22：提示词或预设场景 + 1 张参考图，分辨率按 WxH 下发。</div>
 
       <div id="editModeFields">
         <label for="editMode" data-i18n="编辑方式">编辑方式</label>
         <select id="editMode">
-          <option value="prompt" selected data-i18n="提示词（推荐）">提示词（推荐）</option>
+          <option value="prompt" selected data-i18n="提示词">提示词</option>
           <option value="editingType" data-i18n="预设场景">预设场景</option>
         </select>
       </div>
@@ -69,9 +70,9 @@ node serve.mjs</pre>
       <div id="promptFields">
         <label for="prompt" data-i18n="提示词">提示词</label>
         <textarea id="prompt" rows="3" placeholder="将画面背景变为雪山，保留人物动作" spellcheck="false"></textarea>
-        <div class="field-hint" data-i18n="非空，不超过 1000 字。">非空，不超过 1000 字。</div>
+        <div class="field-hint" data-i18n="非空，不超过 4096 字符。">非空，不超过 4096 字符。</div>
 
-        <label class="inline-check" for="enhancePrompt">
+        <label id="enhancePromptWrap" class="inline-check" for="enhancePrompt">
           <input id="enhancePrompt" type="checkbox" checked />
           <span data-i18n="启用提示词增强">启用提示词增强</span>
         </label>
@@ -89,13 +90,15 @@ node serve.mjs</pre>
 
       <label for="imageUrl" data-i18n="参考图 URL（逗号分隔）">参考图 URL（逗号分隔）</label>
       <input id="imageUrl" placeholder="https://example.com/style.png" spellcheck="false" />
-      <div class="field-hint" data-i18n="选填；公网 http(s)。v1 最多 1 张，v2 最多 2 张；不填表示不使用参考图。">选填；公网 http(s)。v1 最多 1 张，v2 最多 2 张；不填表示不使用参考图。</div>
+      <div class="field-hint" data-i18n="选填；公网 http(s)。v1 与 xx22 最多 1 张，v2 最多 2 张；不填表示不使用参考图。">选填；公网 http(s)。v1 与 xx22 最多 1 张，v2 最多 2 张；不填表示不使用参考图。</div>
 
       <div id="resolutionFields">
         <label for="resolution" data-i18n="输出分辨率">输出分辨率</label>
         <select id="resolution">
-          <option value="1" selected>720p</option>
-          <option value="2">1080p</option>
+          <option value="3" selected>720x1280</option>
+          <option value="4">1280x720</option>
+          <option value="5">1080x1920</option>
+          <option value="6">1920x1080</option>
         </select>
       </div>
 
@@ -136,7 +139,7 @@ node serve.mjs</pre>
         <div id="modifyPromptFields">
           <label for="modifyPrompt" data-i18n="修改提示词">修改提示词</label>
           <textarea id="modifyPrompt" rows="2" placeholder="为画面增加赛博朋克霓虹光效，保留人物动作" spellcheck="false"></textarea>
-          <label class="inline-check" for="modifyEnhancePrompt">
+          <label id="modifyEnhancePromptWrap" class="inline-check" for="modifyEnhancePrompt">
             <input id="modifyEnhancePrompt" type="checkbox" checked />
             <span data-i18n="启用提示词增强">启用提示词增强</span>
           </label>
@@ -161,14 +164,13 @@ node serve.mjs</pre>
     </section>
 
     <section class="card">
-      <div class="video-grid">
-        <div class="video-box">
-          <div class="video-title" data-i18n="本地预览（编辑输入）">本地预览（编辑输入）</div>
-          <div id="localStage" class="video-stage"></div>
-        </div>
-        <div class="video-box">
-          <div class="video-title" data-i18n="实时合成结果">实时合成结果</div>
+      <div class="video-player">
+        <div class="video-title" data-i18n="实时合成结果">实时合成结果</div>
+        <div class="video-stage-wrap">
           <div id="remoteStage" class="video-stage"></div>
+          <div class="local-pip">
+            <div id="localStage" class="video-stage"></div>
+          </div>
         </div>
       </div>
       <h2 data-i18n="事件日志">事件日志</h2>
