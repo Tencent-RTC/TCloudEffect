@@ -2,11 +2,11 @@
 
 # Real-Time Editing SDK for iOS · Delivery package
 
-　Version: **1.5.0**
+　Version: **1.6.0**
 
 > Read this page first.
-> For the integration flow see `docs/Integration.md`; for parameters, states, and error codes
-> see `docs/API.md`.
+> For the integration flow see `docs/en/Integration.md`; for parameters, states, and error codes
+> see `docs/en/API.md`.
 
 ## What is inside
 
@@ -14,8 +14,8 @@
 |---|---|
 | `docs/en/Integration.md` | Integration guide (English) |
 | `docs/en/API.md` | API reference (English) |
-| `docs/集成文档.md` | Integration guide (Chinese) |
-| `docs/API说明.md` | API reference (Chinese) |
+| `docs/zh/集成文档.md` | Integration guide (Chinese) |
+| `docs/zh/API说明.md` | API reference (Chinese) |
 | `demo/` | Buildable demo project and run instructions |
 | `sdk/TCloudEffect.xcframework` | Binary framework (device `arm64` + simulator `arm64`/`x86_64`) |
 
