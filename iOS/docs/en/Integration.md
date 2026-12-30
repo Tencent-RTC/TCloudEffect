@@ -1,6 +1,6 @@
 # Real-Time Editing SDK for iOS · Integration
 
-> **Last updated**: 2026-12-14　　**SDK version**: 1.5.0　　**Platform**: iOS 12.0 or later
+> **Last updated**: 2026-12-30　　**SDK version**: 1.6.0　　**Platform**: iOS 12.0 or later
 
 This document is for developers integrating the real-time editing capability into an iOS app.
 For parameters, return values, states, and error codes, see `API.md`.
@@ -156,7 +156,7 @@ sequenceDiagram
 |---|---|
 | Service enabled | No separate activation is required. A single task is capped at 5 minutes in the current version |
 | RTC application | You have an SDKAppID and a secret key, used to publish and subscribe.<br />**Important:** the application must be added to the Linux allowlist first; otherwise no effect picture is produced. Submit a ticket in the Tencent Cloud console or contact technical support to enable it |
-| Reference image | Up to 2 **publicly reachable** `http(s)` image URLs (http(s) only; `ssupload:` / base64 / local files are not accepted) used to generate the effect |
+| Reference image | Up to 2 **publicly reachable** `http(s)` image URLs (up to 2 for VU V2; at most 1 for VU V1 and the XX model `editing_xx_2_2`; http(s) only; `ssupload:` / base64 / local files are not accepted) used to generate the effect |
 
 ---
 
@@ -391,7 +391,7 @@ rtc.userSigProvider = ^NSString *(NSString *userId) {
 
 | Form | Supported | Note |
 |---|---|---|
-| Public URL `https://…/ref.png` | Yes | **Recommended**; reusable across sessions; at most 2 images, each at most 2048 characters |
+| Public URL `https://…/ref.png` | Yes | **Recommended**; reusable across sessions; up to 2 images for VU V2, at most 1 for VU V1 and the XX model; each at most 2048 characters |
 | `ssupload:?id=…` | No | The new protocol accepts http(s) URLs only |
 | `data:image/…;base64,…` | No | Inline images exceed the request body limit |
 | `blob:` / `file:` / local file or Photos asset | No | The service cannot reach local addresses |
@@ -404,11 +404,10 @@ An invalid reference image makes `createEffectClient:` return `nil`; when switch
 Creation must provide exactly one editing requirement; an update may provide at most one, and
 omitting both reuses the last applied requirement:
 
-- `prompt`: a natural-language description, non-empty and at most 1000 characters; using it
-  requires a non-legacy `model` (default is v2);
+- `prompt`: a natural-language description, non-empty and at most 4096 characters; supported by the default `TCloudEffectModelEditingVuV2` (VU V2) and `TCloudEffectModelEditingXx22` (XX model), rejected only when explicitly setting legacy `TCloudEffectModelEditingVuV1`;
 - `editingType`: a preset scenario; the server applies its built-in prompt.
 
-`enhancePrompt` applies to the `prompt` path only; with `editingType` the server decides.
+`enhancePrompt` applies to the `prompt` path only; with `editingType` the server decides. The XX model (`editing_xx_2_2`) does not offer prompt enhancement (ignored when set), accepts at most 1 reference image, and maps output resolution to `WxH` pixel pairs by orientation (see `API.md` 3.5.1 / 3.5.2).
 
 ```objc
 // Prompt form (recommended)
@@ -477,6 +476,7 @@ built into the SDK — no extra configuration is needed.
 
 | Date | Version | Notes |
 |---|---|---|
+| 2026-12-30 | 1.6.0 | Added the XX model `TCloudEffectModelEditingXx22` (`editing_xx_2_2`, enum value `3`): supports prompts and preset scenarios, at most 1 reference image, and no prompt enhancement; added 4 explicit orientation values to `TCloudEffectResolution` (`720x1280` / `1280x720` / `1080x1920` / `1920x1080`), deprecating legacy `P720` / `P1080` while keeping compatibility (XX model outputs `1280x720` / `720x1280` / `1920x1088` / `1088x1920` by orientation); increased prompt length limit to `4096` characters. |
 | 2026-12-14 | 1.5.0 | Added prompt-based editing: `prompt`, `imageUrls` (0~2), `enhancePrompt`, `model`, `resolution`; `prompt` and `editingType` are mutually exclusive; removed `TCloudEffectEditingTypeUnspecified`; reference images now accept http(s) URLs only (removed `ssupload:`); `updateEffect` gained the object form `TCloudEffectUpdateOptions`, and leaving `imageUrls` unset clears the reference image. |
 | 2026-11-26 | 1.4.1 | Docs: added the "Integration Modes and the Two Links" section, clarifying the responsibilities and hand-off between the control plane and the realtime link, with sequence diagrams for Mode A / Mode B. No interface or behavior changes. |
 | 2026-11-20 | 1.4.0 | Added the realtime pipeline: TRTC built in, input camera + microphone to render the AI-processed video + audio into `videoContainer`; the result audio is not played locally by default (to avoid echo); added `TCloudEffectRealtime`, `TCloudEffectVideoProfile` and error codes `CAMERA_PERMISSION_DENIED` / `MEDIA_ERROR`; **breaking change**: removed the static `anchorUserSig` / `effectUserSig` fields and setters — a short-lived signature must now be supplied through `userSigProvider`; control-plane envelope auth now uses `effectUserId` (host signatures no longer leave the client); added Android / iOS external input `createExternalInput` (custom capture).; added result-stream listener `setResultStreamListener` (video/audio; disables auto-rendering) |

@@ -1,6 +1,6 @@
 # 实时视频编辑 Android SDK · 接口文档
 
-> **最近更新时间**：2026-12-14　　**SDK 版本**：1.5.0　　**适用**：Android（`minSdk 21`）
+> **最近更新时间**：2026-12-30　　**SDK 版本**：1.6.0　　**适用**：Android（`minSdk 21`）
 
 本文描述实时视频编辑 Android SDK 的对外接口、参数、返回值、状态与错误码。
 接入流程与注意事项详见**集成文档**（`集成文档.md`）。
@@ -11,8 +11,8 @@
 
 | 接口 / 对象 | 说明 |
 |---|---|
-| `TCloudEffectRealtime.createRealtimeClient(options)` | **内置链路接入**：输入摄像头 + 麦克风，AI 处理后的视频 + 音频渲染到 `videoContainer`（见第 10 节） |
-| `TCloudEffect.createEffectClient(options)` | **自建链路接入**：只创建特效任务，RTC 由接入方自己接 |
+| `TCloudEffectRealtime.createRealtimeClient(options)` | **SDK 实时链路**：输入摄像头 + 麦克风，AI 处理后的视频 + 音频渲染到 `videoContainer`（见第 10 节） |
+| `TCloudEffect.createEffectClient(options)` | **接入已有 TRTC 房间**：只创建特效任务，RTC 由接入方自己接 |
 | `client.start()` | 启动建流 |
 | `client.updateEffect(options)` / `client.updateEffect(imageUrl, editingType)` | 切换编辑要求（提示词或特效类型）与参考图 |
 | `client.stop()` | 发出结束请求并停止计费 |
@@ -69,12 +69,12 @@ import com.tencent.cloudeffect.TCloudEffectUpdateResult;
 | 参数 | 类型 | 是否必填 | 说明 |
 |---|---|---|---|
 | `rtcInfo` | `TCloudEffectRtcInfo` | 是 | 房间与身份信息，见 3.3 |
-| `prompt` | String | 与 `editingType` **二选一** | 目标效果的自然语言描述，非空、不超过 1000 字，见 3.5 |
+| `prompt` | String | 与 `editingType` **二选一** | 目标效果的自然语言描述，非空、不超过 4096 字符，见 3.5 |
 | `editingType` | `TCloudEffectEditingType` | 与 `prompt` **二选一** | 编辑场景，见 3.5；使用 `prompt` 时不设置（`null` 表示未设置） |
-| `imageUrls` | `List<String>` | 否 | 参考图地址，0~2 张，每张需为公网可访问的 `http(s)` 图片地址，单条不超过 2048 字符；与 `imageUrl` 互斥 |
+| `imageUrls` | `List<String>` | 否 | 参考图地址，VU V2 为 0~2 张、VU V1 与 XX 模型为 0~1 张，每张需为公网可访问的 `http(s)` 图片地址，单条不超过 2048 字符；与 `imageUrl` 互斥 |
 | `imageUrl` | String | 否 | 旧版单张参考图；设置 `imageUrls` 时请不要再设置它 |
 | `enhancePrompt` | Boolean | 否 | 是否启用提示词增强，默认由服务端决定（开启）；**只在 `prompt` 路径生效** |
-| `model` | `TCloudEffectModel` | `EDITING_VU_V2` | 默认 `EDITING_VU_V2`；仅显式 `EDITING_VU_V1` 时不支持 `prompt`，见 3.5.1 |
+| `model` | `TCloudEffectModel` | 否 | 后端模型，见 3.5.1；不设置时默认 `EDITING_VU_V2`；不能是旧版模型 |
 | `resolution` | `TCloudEffectResolution` | 否 | 输出分辨率，见 3.5.2；不设置（`null`）由服务端决定（720p） |
 | `moderationLevel` | `TCloudEffectModerationLevel` | 否 | 内容审核级别，见 3.6，默认 `STRICT` |
 | `region` | `TCloudEffectRegion` | 否 | 服务区域，默认 `CN`；海外业务必须显式设 `GLOBAL` |
@@ -111,9 +111,8 @@ import com.tencent.cloudeffect.TCloudEffectUpdateResult;
 落在客户端配置里，泄漏即等于主播身份可被冒用；请统一通过 `userSigProvider` 提供短时签名。
 
 > **注意**
-> `anchorId` 与 `effectUserId` 必须使用不同的身份值：两者相同时，`createEffectClient` 会
-> 返回 `null`（创建失败，不建任务、不计费）。两者也不可互换：互换不会被创建期拦截，但任务
-> 开播并开始计费后，若约 15 秒内没有视频上行，后端会自动关闭会话，无法获取特效画面。
+> `anchorId` 与 `effectUserId` 应使用不同的身份值，且不可互换。若两者相同或互换，任务会
+> 开播并开始计费，但约 15 秒内没有视频上行时后端会自动关闭会话，无法获取特效画面。
 
 ### 3.4 `TCloudEffectUserSigProvider`
 
@@ -127,7 +126,7 @@ public interface TCloudEffectUserSigProvider {
 **每个请求**发出前被调用一次，按入参 `userId` 区分身份：
 
 - `effectUserId` —— 每个请求信封的鉴权身份，同时用于建流时的 `RtcInfo.Token`
-- `anchorId` —— 仅内置链路的本地 TRTC 进房使用；任务管理只用它做 `RtcInfo.SubUserId`
+- `anchorId` —— 仅 SDK 实时链路的本地 TRTC 进房使用；任务管理只用它做 `RtcInfo.SubUserId`
 
 > **注意**
 > - 实现必须线程安全 —— 它在 SDK 内部线程上被调用，**不是主线程**。
@@ -165,35 +164,48 @@ rtc.setUserSigProvider(sigCache::get);
 
 **`prompt` 规则**
 
-- 非空字符串，最长 1000 字；
+- 非空字符串，最长 4096 字符；
 - 默认模型为 `EDITING_VU_V2`，支持 `prompt`；仅显式设置 `EDITING_VU_V1` 时在本地拒绝（见 3.5.1）；
 - `enhancePrompt` 只在 `prompt` 路径生效；使用 `editingType` 时由服务端按场景决定是否增强。
 
 ### 3.5.1 `model` 取值
 
-`model` 不设置时默认使用 `EDITING_VU_V2`；仅在需要旧版行为时显式设置 `EDITING_VU_V1`。
+默认为 VU V2；也可显式指定模型；使用 `editingType` 时可不设置。
 
 | 枚举成员 | 数值 | 协议值 | 说明 |
 |---|---|---|---|
 | `TCloudEffectModel.EDITING_VU_V1` | `1` | `editing_vu_v1` | 旧版模型，不支持 `prompt` |
 | `TCloudEffectModel.EDITING_VU_V2` | `2` | `editing_vu_v2` | 支持 `prompt` |
+| `TCloudEffectModel.EDITING_XX_2_2` | `3` | `editing_xx_2_2` | XX 模型，支持 `prompt`，只支持 1 张参考图 |
 
-> 不设置 `model`（`null`）时 SDK 默认使用 `EDITING_VU_V2`，请求中发送 `Model=editing_vu_v2`；
-> 只有显式设置 `EDITING_VU_V1` 时才不支持 `prompt`（本地拒绝）。
+> 不设置 `model`（`null`）时，SDK 默认使用 `EDITING_VU_V2`，请求中发送 `Model=editing_vu_v2`；
+> 只有显式设置 `EDITING_VU_V1` 时才不支持 `prompt`（本地拒绝）。后续新增的模型同样支持 `prompt`。
 >
-> ⚠️ `EDITING_VU_V1`（仅显式指定时）只支持 **1 张**参考图；
-> `EDITING_VU_V2` 起支持 **0~2 张**。
+> ⚠️ 显式设置 `EDITING_VU_V1` 时只支持 **1 张**参考图；`EDITING_VU_V2` 支持 **0~2 张**；
+> `EDITING_XX_2_2` 只支持 **1 张**参考图。
 >
-> v1 的 `updateEffect` 只支持 1 张参考图，且不支持 `prompt`（本地拒绝）；v1 下修改接口不支持清空参考图。
+> XX 模型走同一套交互流程（同样的状态回调、保活与结束方式）；
+> 区别只在参考图数量与输出分辨率口径。**XX 模型没有提示词增强能力**：这些模型下
+> 即使设置 `enhancePrompt`（含 `updateEffect`），SDK 也不会发送增强字段。
+>
+> VU V1 的 `updateEffect` 只支持 1 张参考图，且不支持 `prompt`（本地拒绝）；VU V1 下修改接口不支持清空参考图。
 
 ### 3.5.2 `resolution` 取值
 
 | 枚举成员 | 数值 | 协议值 | 说明 |
 |---|---|---|---|
-| `TCloudEffectResolution.P720` | `1` | `720p` | 720p |
-| `TCloudEffectResolution.P1080` | `2` | `1080p` | 1080p |
+| `TCloudEffectResolution.R720_1280` | `3` | `720x1280` | 竖屏 720p |
+| `TCloudEffectResolution.R1280_720` | `4` | `1280x720` | 横屏 720p |
+| `TCloudEffectResolution.R1080_1920` | `5` | `1080x1920` | 竖屏 1080p |
+| `TCloudEffectResolution.R1920_1080` | `6` | `1920x1080` | 横屏 1080p |
+| `TCloudEffectResolution.P720`（已废弃） | `1` | `720p` | 兼容旧值 |
+| `TCloudEffectResolution.P1080`（已废弃） | `2` | `1080p` | 兼容旧值 |
 
 > 不设置 `resolution`（`null`）表示不发送该字段，由服务端决定（默认 720p）。
+>
+> 新值在 `TCloudEffect` 与 `TCloudEffectRealtime` 上映射一致：VU 模型折叠为 `720p` / `1080p`；
+> XX 模型 `720x1280` / `1280x720` 原样发送，`1080x1920` → `1088x1920`、`1920x1080` → `1920x1088`。
+> 旧值 `P720` / `P1080` 已废弃但保持原有行为：Realtime 按采集画面方向转像素对，控制面按横屏处理。
 
 ### 3.6 `moderationLevel` 取值
 
@@ -215,10 +227,10 @@ TCloudEffectRtcInfo rtc = new TCloudEffectRtcInfo(
 TCloudEffectOptions options = new TCloudEffectOptions()
         .setRtcInfo(rtc)
         .setPrompt("将画面背景变为雪山，保留人物动作")
-        .setModel(TCloudEffectModel.EDITING_VU_V2)   // 默认即 v2；也可显式指定
+        .setModel(TCloudEffectModel.EDITING_VU_V2)   // 默认为 VU V2；也可显式指定
         .setImageUrls(Collections.singletonList("https://example.com/ref-1.png")) // 选填，0~2 张
         .setEnhancePrompt(true)                       // 选填
-        .setResolution(TCloudEffectResolution.P1080)  // 选填
+        .setResolution(TCloudEffectResolution.R1080_1920) // 选填
         .setModerationLevel(TCloudEffectModerationLevel.STRICT);
 
 // 方式二：预设场景（旧调用方式仍然兼容）
@@ -279,7 +291,7 @@ client.updateEffect(opts);
 
 | 字段 | 类型 | 是否必填 | 说明 |
 |---|---|---|---|
-| `prompt` | String | 与 `editingType` 二选一 | 新的完整编辑要求，非空、不超过 1000 字 |
+| `prompt` | String | 与 `editingType` 二选一 | 新的完整编辑要求，非空、不超过 4096 字符 |
 | `editingType` | `TCloudEffectEditingType` | 与 `prompt` 二选一 | 新的预设场景，取值同 3.5 |
 | `imageUrls` | `List<String>` | 否 | 新的参考图，最多 2 张。**传 `null`（不传）= 不发送该字段，服务端清空参考图**；传 `[]` 同样表示清空；传数组则替换 |
 | `enhancePrompt` | Boolean | 否 | 仅 `prompt` 路径生效 |
@@ -417,16 +429,16 @@ client.setOnErrorListener((message, error) -> {
 
 ---
 
-## 10. 内置链路接入 `TCloudEffectRealtime.createRealtimeClient(options)`
+## 10. SDK 实时链路 `TCloudEffectRealtime.createRealtimeClient(options)`
 
 ### 10.1 功能说明
 
-内置链路接入是 SDK 提供的**高层入口**：您输入摄像头 + 麦克风，SDK 在内部完成进房、推流、
+SDK 实时链路是 SDK 提供的**高层入口**：您输入摄像头 + 麦克风，SDK 在内部完成进房、推流、
 创建特效任务、订阅特效画面，并把 AI 处理后的**视频 + 音频**渲染到您提供的容器。
 接入方无需直接对接 TRTC。
 
-内置链路接入在内部**复用任务管理**（第 3~7 节的 `TCloudEffect.createEffectClient`），两者共享同一套
-房间身份与参考图概念；区别只在于内置链路接入把音视频链路也收进了 SDK。
+SDK 实时链路在内部**复用任务管理**（第 3~7 节的 `TCloudEffect.createEffectClient`），两者共享同一套
+房间身份与参考图概念；区别只在于 SDK 实时链路把音视频链路也收进了 SDK。
 
 ### 10.2 `TCloudEffectRealtimeOptions`
 
@@ -438,11 +450,10 @@ client.setOnErrorListener((message, error) -> {
 | `setImageUrls(urls)` | 参考图数组（0~2 张） |
 | `setImageUrl(url)` | 旧版单张参考图 |
 | `setEnhancePrompt(enabled)` | 提示词增强（仅 `prompt` 路径生效） |
-| `setModel(model)` | 后端模型；未设置默认 `EDITING_VU_V2`，仅显式 `EDITING_VU_V1` 时不支持 `prompt`，见 3.5.1 |
+| `setModel(model)` | 后端模型；默认为 VU V2；也可显式指定，见 3.5.1 |
 | `setResolution(resolution)` | 输出分辨率，见 3.5.2 |
 | `setModerationLevel(level)` | 审核级别，见 3.6 |
 | `setRegion(region)` | 服务区域，见 3.2 |
-| `setUseSubCloud(useSubCloud)` | 是否使用 TRTC 子实例，默认 `true`；不影响宿主自身的 TRTC 主实例，仅确认宿主不使用 TRTC 主实例时可设为 `false` |
 | `setContext(Context)` | **Android Context**（供内置 TRTC 引擎使用）；外部输入且不使用渲染容器时设置 |
 | `setVideoContainer(ViewGroup)` | **AI 结果渲染容器**（与 Web 的 `videoContainer`、iOS 的 `UIView` 同义） |
 | `setCameraContainer(ViewGroup)` | 本地摄像头预览容器；可选 |
@@ -532,7 +543,7 @@ rt.setResultStreamListener(new TCloudEffectResultStreamListener() {
 | `CAPTURING` | `1` | 已采集本地画面（预览） |
 | `CONNECTING` | `2` | 进房、推流中 |
 | `CREATING` | `3` | 特效任务创建中 |
-| `LIVE` | `4` | 任务已开播（**计费起点**）；结果流在后台订阅，订阅成功不改变状态，超时通过错误回调上报 `MEDIA_ERROR` |
+| `LIVE` | `4` | 已开播、已订阅结果（**计费起点**） |
 | `ENDING` | `5` | 正在停止 |
 | `ENDED` | `6` | 已结束 |
 | `FAILED` | `7` | 失败 |
@@ -577,7 +588,8 @@ rt.createCameraInput(new TCloudEffectVideoProfile(1280, 720, 24, 1600)).start();
 
 | 日期 | 版本 | 说明 |
 |---|---|---|
-| 2026-12-14 | 1.5.0 | 新增 `prompt` / `imageUrls` / `enhancePrompt` / `model` / `resolution`；`prompt` 与 `editingType` 二选一；移除 `TCloudEffectEditingType.UNSPECIFIED`（未设置用 `null` 表示）；参考图只接受 http(s) URL（最多 2 张，移除 `ssupload:`）；`updateEffect` 新增对象入参 `TCloudEffectUpdateOptions`，且 `imageUrls` 不传表示清空参考图。 |
+| 2026-12-30 | 1.6.0 | 新增 XX 模型 `editing_xx_2_2`（枚举值 `3`）：支持 `prompt` 与预设场景、只支持 1 张参考图、没有提示词增强；输出分辨率按采集画面方向转成 WxH 像素对（720p → `1280x720` / `720x1280`，1080p → `1920x1088` / `1088x1920`）；提示词长度上限调整为 4096 字符（4K）。；新增显式方向分辨率：`TCloudEffectResolution` 支持 `720x1280`（竖屏 720p）、`1280x720`（横屏 720p）、`1080x1920`（竖屏 1080p）、`1920x1080`（横屏 1080p）；`TCloudEffectClient` 与 `TCloudEffectRealtimeClient` 统一按显式值映射（VU 模型折叠为 `720p` / `1080p`，XX 模型发送对应像素对，1080 档对齐 `1088x1920` / `1920x1088`）；旧值 `P720` / `P1080` 已废弃但仍保持原有行为。|
+| 2026-12-14 | 1.5.0 | 新增提示词编辑能力：`prompt`、`imageUrls`（0~2 张）、`enhancePrompt`、`model`、`resolution`；`prompt` 与 `editingType` 二选一；参考图只接受 http(s) URL（移除 `ssupload:`）；`updateEffect` 新增对象入参，且 `imageUrls` 不传表示清空参考图；移除 `TCloudEffectEditingType.UNSPECIFIED`（未设置用 `null` 表示）；SDK 默认模型调整为 `editing_vu_v2`（未设置 `model` 时生效，显式 `EDITING_VU_V1` 保持旧行为）；实时链路默认使用 TRTC 子实例（`useSubCloud`，默认 `true`），不占用宿主 TRTC 主实例。 |
 | 2026-11-26 | 1.4.1 | 文档：新增「接入方式与两条链路」章节，明确控制面 / 实时链路的职责与交接点，补充方式 A / 方式 B 的接入时序图；未变更接口与行为。 |
 | 2026-11-20 | 1.4.0 | 新增实时链路入口 `TCloudEffectRealtime`：SDK 内置 TRTC，输入摄像头 + 麦克风即可把 AI 处理后的视频 + 音频渲染到 `videoContainer`；结果音频默认不在本地播放（音量置 0，避免回声）；新增 `TCloudEffectVideoProfile`、`TCloudEffectRealtimeState` 与错误码 `CAMERA_PERMISSION_DENIED`、`MEDIA_ERROR`；**破坏性变更**：删除静态 `anchorUserSig` / `effectUserSig` 字段与 setter，改为必须通过 `userSigProvider` 提供短时签名；控制面信封鉴权改用 `effectUserId`（主播签名不再上行）；新增 Android / iOS 外部输入 `createExternalInput`（自定义采集）。；新增结果流监听 `setResultStreamListener`（视频/音频；设置后停止自动渲染） |
 | 2026-11-17 | 1.3.0 | 诊断日志增强：任务日志统一带 TaskId 前缀，失败日志补充错误码与 RequestId；`setLogger` 现在能收到任务层的全部日志。 |

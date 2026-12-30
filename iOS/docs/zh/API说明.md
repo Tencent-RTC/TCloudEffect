@@ -1,6 +1,6 @@
 # 实时视频编辑 iOS SDK · 接口文档
 
-> **最近更新时间**：2026-12-14　　**SDK 版本**：1.5.0　　**适用**：iOS 12.0 及以上
+> **最近更新时间**：2026-12-30　　**SDK 版本**：1.6.0　　**适用**：iOS 12.0 及以上
 
 本文描述实时视频编辑 iOS SDK 的对外接口、参数、返回值、状态与错误码。
 接入流程与注意事项详见**集成文档**（`集成文档.md`）。
@@ -58,12 +58,12 @@
 | 参数 | 类型 | 是否必填 | 说明 |
 |---|---|---|---|
 | `rtcInfo` | `TCloudEffectRtcInfo` | 是 | 房间与身份信息，见 3.3 |
-| `prompt` | NSString | 与 `editingType` **二选一** | 目标效果的自然语言描述，非空、不超过 1000 字，见 3.5.3 |
+| `prompt` | NSString | 与 `editingType` **二选一** | 目标效果的自然语言描述，非空、不超过 4096 字符，见 3.5.3 |
 | `editingType` | `TCloudEffectEditingType` | 与 `prompt` **二选一** | 编辑场景，见 3.5；使用 `prompt` 时不设置 |
-| `imageUrls` | NSArray<NSString *> | 否 | 参考图地址，最多 2 张，每张需为公网可访问的 `http(s)` 图片地址且不超过 2048 字符；仅支持 http(s)，不接受 `ssupload:` / base64 / blob / file；与 `imageUrl` 互斥 |
+| `imageUrls` | NSArray<NSString *> | 否 | 参考图地址，VU V2 最多 2 张，VU V1 与 XX 模型（`editing_xx_2_2`）最多 1 张；每张需为公网可访问的 `http(s)` 图片地址且不超过 2048 字符；仅支持 http(s)，不接受 `ssupload:` / base64 / blob / file；与 `imageUrl` 互斥 |
 | `imageUrl` | NSString | 否 | 旧版单张参考图；设置 `imageUrls` 时请不要再设置 |
-| `enhancePrompt` | NSNumber * | 否 | 是否启用提示词增强；`nil` = 不设置，由服务端决定（开启）；**只在 `prompt` 路径生效** |
-| `model` | `TCloudEffectModel` | `EDITING_VU_V2` | 后端模型，默认 `TCloudEffectModelEditingVuV2`；仅显式 `TCloudEffectModelEditingVuV1` 时不支持 `prompt`，见 3.5.1 |
+| `enhancePrompt` | NSNumber * | 否 | 是否启用提示词增强；`nil` = 不设置，由服务端决定（开启）；**只在 `prompt` 路径生效**，且 `editing_xx_2_2` 不提供提示词增强（设置时忽略不发送） |
+| `model` | `TCloudEffectModel` | 否 | 后端模型，见 3.5.1；未设置时默认使用 `TCloudEffectModelEditingVuV2`；仅显式设置 `TCloudEffectModelEditingVuV1` 时不支持 `prompt` |
 | `resolution` | `TCloudEffectResolution` | 否 | 输出分辨率，见 3.5.2；不调用 `setResolution:` 表示不发送（`getResolution` 返回 `NSNumber *`，`nil` = 未设置），由服务端决定（720p） |
 | `moderationLevel` | `TCloudEffectModerationLevel` | 否 | 内容审核级别，见 3.6，默认 `TCloudEffectModerationLevelStrict` |
 | `region` | `TCloudEffectRegion` | 否 | 服务区域，默认 `TCloudEffectRegionCN`；海外业务必须显式设 `TCloudEffectRegionGlobal` |
@@ -144,37 +144,48 @@ rtc.userSigProvider = ^NSString *(NSString *userId) {
 
 #### 3.5.1 `model` 取值
 
-`model` 不设置时默认使用 `TCloudEffectModelEditingVuV2`；仅在需要旧版行为时显式设置 `TCloudEffectModelEditingVuV1`。
+`model` 不设置时默认使用 `TCloudEffectModelEditingVuV2`；按需可显式切换至 `TCloudEffectModelEditingVuV1` 或 `TCloudEffectModelEditingXx22`。
 
-| 枚举成员 | 数值 | 说明 |
-|---|---|---|
-| `TCloudEffectModelEditingVuV1` | `1` | 旧版模型，不支持 `prompt` |
-| `TCloudEffectModelEditingVuV2` | `2` | 支持 `prompt` |
+| 枚举成员 | 数值 | 协议值 | 说明 |
+|---|---|---|---|
+| `TCloudEffectModelEditingVuV1` | `1` | `editing_vu_v1` | 旧版 VU V1 模型；不支持 `prompt`，仅支持 1 张参考图 |
+| `TCloudEffectModelEditingVuV2` | `2` | `editing_vu_v2` | VU V2 模型（默认）；支持 `prompt`、提示词增强与 0~2 张参考图 |
+| `TCloudEffectModelEditingXx22` | `3` | `editing_xx_2_2` | XX 模型；支持 `prompt` 与预设场景，仅支持 1 张参考图，不提供提示词增强，输出分辨率按像素对发送 |
 
 > `model` 通过 `setModel:` 传入 `TCloudEffectModel`；未设置时默认使用 `TCloudEffectModelEditingVuV2`，请求中发送 `Model=editing_vu_v2`；
 > 只有显式设置 `TCloudEffectModelEditingVuV1` 时才不支持 `prompt`（本地拒绝）。
 >
-> ⚠️ `TCloudEffectModelEditingVuV1`（仅显式指定时）只支持 **1 张**参考图；
-> `TCloudEffectModelEditingVuV2` 起支持 **0~2 张**。
+> ⚠️ 参考图数量限制：`TCloudEffectModelEditingVuV2` 支持 **0~2 张**；`TCloudEffectModelEditingVuV1` 与 `TCloudEffectModelEditingXx22` 仅支持 **最多 1 张**（超出在本地拒绝）。
 >
-> v1 的 `updateEffectWithOptions:` 只支持 1 张参考图，且不支持 `prompt`（本地拒绝）；v1 下修改接口不支持清空参考图。
+> ⚠️ `TCloudEffectModelEditingXx22`（XX 模型）**不提供提示词增强能力**：该模型下即使设置 `enhancePrompt`（含 `updateEffectWithOptions:`），SDK 也会忽略而不发送增强字段；更新时支持通过不设置 `imageUrls` 或传空数组清空参考图。
+>
+> VU V1 的 `updateEffectWithOptions:` 只支持 1 张参考图，且不支持 `prompt`（本地拒绝）；VU V1 下修改接口不支持清空参考图。
 
 #### 3.5.2 `resolution` 取值
 
 | 枚举成员 | 数值 | 说明 |
 |---|---|---|
-| `TCloudEffectResolutionP720` | `1` | 720p |
-| `TCloudEffectResolutionP1080` | `2` | 1080p |
+| `TCloudEffectResolution720x1280` | `3` | 竖屏 720p（推荐） |
+| `TCloudEffectResolution1280x720` | `4` | 横屏 720p（推荐） |
+| `TCloudEffectResolution1080x1920` | `5` | 竖屏 1080p（推荐） |
+| `TCloudEffectResolution1920x1080` | `6` | 横屏 1080p（推荐） |
+| `TCloudEffectResolutionP720`（已废弃） | `1` | 720p，兼容旧值，请改用 `720x1280` 或 `1280x720` |
+| `TCloudEffectResolutionP1080`（已废弃） | `2` | 1080p，兼容旧值，请改用 `1080x1920` 或 `1920x1080` |
 
 > `resolution` 通过 `setResolution:` 传入 `TCloudEffectResolution`；未设置时 `getResolution` 返回 `nil`，表示不发送该字段，
 > 由服务端决定（默认 720p）。
+>
+> **不同模型的映射规则**：
+> - **VU 模型（`editing_vu_v1` / `editing_vu_v2`）**：4 个显式方向值折叠为 `720p` / `1080p`。
+> - **XX 模型（`editing_xx_2_2`）**：输出分辨率使用 `WxH` 像素对——`720x1280` / `1280x720` 原样发送，`1080x1920` → `1088x1920`、`1920x1080` → `1920x1088`（对齐 16 的倍数）。
+> - **旧值 `TCloudEffectResolutionP720` / `TCloudEffectResolutionP1080` 兼容行为**：在 XX 模型下，内置链路（`TCloudEffectRealtime`）按采集画面方向自动转成对应像素对（720p → `1280x720` / `720x1280`，1080p → `1920x1088` / `1088x1920`），自建链路（`TCloudEffect`）单独使用时按横屏处理（`1280x720` / `1920x1088`）。
 
 #### 3.5.3 `prompt` 规则
 
-- 非空字符串，最长 1000 字；
-- 默认模型为 `TCloudEffectModelEditingVuV2`，支持 `prompt`；仅显式设置 `TCloudEffectModelEditingVuV1` 时在本地拒绝（见 3.5.1）；
+- 非空字符串，最长 4096 字符；
+- 默认模型为 `TCloudEffectModelEditingVuV2`，支持 `prompt`（`TCloudEffectModelEditingXx22` 同样支持）；仅显式设置 `TCloudEffectModelEditingVuV1` 时在本地拒绝（见 3.5.1）；
 - 创建时必须且只能设置 `prompt` / `editingType` 之一；两者同时设置或同时不设置都会返回 `nil`；
-- `enhancePrompt` 只在 `prompt` 路径生效；使用 `editingType` 时由服务端按场景决定是否增强。
+- `enhancePrompt` 只在 `prompt` 路径生效；使用 `editingType` 时由服务端按场景决定是否增强；`TCloudEffectModelEditingXx22` 不提供提示词增强，设置时会被忽略不发送。
 
 ### 3.6 `moderationLevel` 取值
 
@@ -204,7 +215,7 @@ options.rtcInfo = rtc;
 [options setModel:TCloudEffectModelEditingVuV2];   // 默认即 v2；也可显式指定
 [options setImageUrls:@[@"https://example.com/ref-1.png"]]; // 选填，0~2 张
 [options setEnhancePrompt:@YES];                    // 选填
-[options setResolution:TCloudEffectResolutionP1080]; // 选填
+[options setResolution:TCloudEffectResolution1080x1920]; // 选填
 options.moderationLevel = TCloudEffectModerationLevelStrict;
 
 // 方式二：预设场景（旧调用方式仍然兼容）
@@ -271,10 +282,10 @@ TCloudEffectUpdateResult result = [client updateEffectWithOptions:update];
 
 | 字段 | 类型 | 是否必填 | 说明 |
 |---|---|---|---|
-| `prompt` | NSString | 与 `editingType` **二选一** | 新的完整编辑要求，非空、不超过 1000 字 |
+| `prompt` | NSString | 与 `editingType` **二选一** | 新的完整编辑要求，非空、不超过 4096 字符 |
 | `editingType` | `TCloudEffectEditingType` | 与 `prompt` **二选一** | 新的预设场景，取值同 3.5；不设置表示沿用当前 |
-| `imageUrls` | NSArray<NSString *> | 否 | 新的参考图，最多 2 张，每张需为公网可访问的 `http(s)` 图片地址且不超过 2048 字符。**不设置（`nil`）= 本次不使用参考图（服务端清空）**；传空数组同样表示显式清空；传数组则替换 |
-| `enhancePrompt` | NSNumber * | 否 | 仅 `prompt` 路径生效 |
+| `imageUrls` | NSArray<NSString *> | 否 | 新的参考图，VU V2 最多 2 张，VU V1 与 XX 模型最多 1 张；每张需为公网可访问的 `http(s)` 图片地址且不超过 2048 字符。**不设置（`nil`）= 本次不使用参考图（服务端清空）**；传空数组同样表示显式清空；传数组则替换（VU V1 不支持清空） |
+| `enhancePrompt` | NSNumber * | 否 | 仅 `prompt` 路径生效；`editing_xx_2_2` 不提供提示词增强（设置时忽略不发送） |
 
 规则：
 
@@ -441,11 +452,11 @@ NSString *detail = error.detail;   // 仅用于排障
 | `rtcInfo` | 房间与身份信息（`TCloudEffectRtcInfo`），必填 |
 | `prompt` | 提示词，与 `editingType` **二选一**，见 3.5.3 |
 | `editingType` | 预设场景，与 `prompt` **二选一**，见 3.5 |
-| `imageUrls` | 参考图数组（0~2 张，仅 http(s) URL），与 `imageUrl` 互斥 |
+| `imageUrls` | 参考图数组（VU V2 0~2 张，VU V1 与 XX 模型最多 1 张，仅 http(s) URL），与 `imageUrl` 互斥 |
 | `imageUrl` | 旧版单张参考图，选填 |
-| `enhancePrompt` | `NSNumber *`，提示词增强；`nil` = 不设置；仅 `prompt` 路径生效 |
-| `model` | `NSNumber *`（包装 `TCloudEffectModel`）；默认 `TCloudEffectModelEditingVuV2`，仅显式 `V1` 时不支持 `prompt`，见 3.5.1 |
-| `resolution` | `NSNumber *`（包装 `TCloudEffectResolution`），见 3.5.2 |
+| `enhancePrompt` | `NSNumber *`，提示词增强；`nil` = 不设置；仅 `prompt` 路径生效，`editing_xx_2_2` 不提供提示词增强（设置时忽略） |
+| `model` | `NSNumber *`（包装 `TCloudEffectModel`）；默认 `TCloudEffectModelEditingVuV2`，支持切换 `TCloudEffectModelEditingVuV1` / `TCloudEffectModelEditingXx22`，仅显式 `V1` 时不支持 `prompt`，见 3.5.1 |
+| `resolution` | `NSNumber *`（包装 `TCloudEffectResolution`），支持 4 个显式方向值及兼容旧值，见 3.5.2 |
 | `moderationLevel` | 审核级别，见 3.6；默认 `Strict` |
 | `region` | 服务区域，见 3.2；默认 `CN`，海外业务必须显式设 `TCloudEffectRegionGlobal` |
 | `useSubCloud` | `BOOL`，是否使用 TRTC 子实例；默认 `YES`，不影响宿主自身的 TRTC 主实例，仅确认宿主不使用 TRTC 主实例时可设为 `NO` |
@@ -471,7 +482,7 @@ NSString *detail = error.detail;   // 仅用于排障
 |---|---|
 | `createCameraInput:` | 采集摄像头 + 麦克风并预览到 `cameraContainer`；成功 → `Capturing`，失败 → `onError` |
 | `createExternalInput:withAudio:` | 用宿主推送的帧替代摄像头 / 麦克风；返回句柄，首帧到达后进入 `Capturing` |
-| `setResultStreamListener:` | 结果流逐帧回调；**设置后 SDK 停止把结果渲染到 `cameraContainer`** |
+| `setResultStreamListener:` | 结果流逐帧回调；**设置后 SDK 停止把结果渲染到 `videoContainer`** |
 | `start` | 进房 → 推流 → 创建任务 → 订阅；同步返回 client，`Live` 由状态通知 |
 | `stop` | 结束链路并停止计费（幂等） |
 | `updateEffectWithOptions:` | 对象形式切换编辑要求与参考图；任务未建时返回 `NotReady` |
@@ -526,7 +537,7 @@ id<TCloudEffectResultStreamListener> listener = ...;
 - (void)onAudioFrame:(NSData *)pcm sampleRate:(int)sr channels:(int)ch timestampMs:(uint64_t)ts;
 ```
 
-- **设置后停止自动渲染**：TRTC 的自定义渲染与内置渲染互斥，结果不再挂到 `cameraContainer`；
+- **设置后停止自动渲染**：TRTC 的自定义渲染与内置渲染互斥，结果不再挂到 `videoContainer`；
   需要预览时用回调帧自己渲染。设置为 `nil` 可恢复自动渲染。
 - **帧是借用的**：回调返回后失效；异步使用必须先拷贝。
 - 回调运行在 TRTC 内部队列，不是主线程；不要在回调里做耗时操作。
@@ -588,6 +599,7 @@ rt.onStateChangeListener = ^(TCloudEffectRealtimeState state) {
 
 | 日期 | 版本 | 说明 |
 |---|---|---|
+| 2026-12-30 | 1.6.0 | 新增 XX 模型 `TCloudEffectModelEditingXx22`（`editing_xx_2_2`，枚举值 `3`）：支持自然语言提示词与预设场景，仅支持 1 张参考图，不提供提示词增强（设置 `enhancePrompt` 时忽略不发送）；`TCloudEffectResolution` 新增 4 个显式方向枚举（`720x1280` / `1280x720` / `1080x1920` / `1920x1080`），旧值 `P720` / `P1080` 标记废弃并保持兼容（XX 模型按方向发送 `1280x720` / `720x1280` / `1920x1088` / `1088x1920`）；提示词长度上限调整为 `4096` 字符。 |
 | 2026-12-14 | 1.5.0 | 新增 `prompt` / `imageUrls` / `enhancePrompt` / `model` / `resolution`；`prompt` 与 `editingType` 二选一；移除 `TCloudEffectEditingTypeUnspecified`；参考图只接受 http(s) URL（移除 `ssupload:`）；`updateEffect` 新增对象形式 `TCloudEffectUpdateOptions` / `updateEffectWithOptions:`，且 `imageUrls` 不设置表示清空参考图。 |
 | 2026-11-26 | 1.4.1 | 文档：新增「接入方式与两条链路」章节，明确控制面 / 实时链路的职责与交接点，补充方式 A / 方式 B 的接入时序图；未变更接口与行为。 |
 | 2026-11-20 | 1.4.0 | 新增实时链路入口 `TCloudEffectRealtime`：SDK 内置 TRTC，输入摄像头 + 麦克风即可把 AI 处理后的视频 + 音频渲染到 `videoContainer`；结果音频默认不在本地播放（音量置 0，避免回声）；新增 `TCloudEffectVideoProfile`、`TCloudEffectRealtimeState` 与错误码 `CAMERA_PERMISSION_DENIED`、`MEDIA_ERROR`；**破坏性变更**：删除静态 `anchorUserSig` / `effectUserSig` 字段与 setter，改为必须通过 `userSigProvider` 提供短时签名；控制面信封鉴权改用 `effectUserId`（主播签名不再上行）；新增 Android / iOS 外部输入 `createExternalInput`（自定义采集）。；新增结果流监听 `setResultStreamListener`（视频/音频；设置后停止自动渲染） |

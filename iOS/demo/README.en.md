@@ -13,8 +13,11 @@ or external input / custom capture (`createExternalInput:`, where the demo captu
 and pushes them).
 
 All three pages share one config card. The default model is `editing_vu_v2`, switchable to
-`editing_vu_v1`. v2 supports prompts, prompt enhancement, output resolution and 0~2 reference
-images; v1 supports a single reference image plus a preset scenario only.
+`editing_vu_v1` and `editing_xx_2_2`. VU V2 supports prompts, prompt enhancement, output resolution
+and 0~2 reference images; VU V1 supports a single reference image plus a preset scenario only;
+`editing_xx_2_2` (XX model) supports prompts, preset scenarios, and output resolution, accepts at
+most 1 reference image, does not offer prompt enhancement, and maps output resolution to `WxH`
+pixel pairs by capture orientation (720p → `1280x720` / `720x1280`, 1080p → `1920x1088` / `1088x1920`).
 
 ## Requirements
 

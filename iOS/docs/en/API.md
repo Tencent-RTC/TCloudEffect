@@ -1,6 +1,6 @@
 # Real-Time Editing SDK for iOS · API reference
 
-> **Last updated**: 2026-12-14　　**SDK version**: 1.5.0　　**Platform**: iOS 12.0 or later
+> **Last updated**: 2026-12-30　　**SDK version**: 1.6.0　　**Platform**: iOS 12.0 or later
 
 This document describes the public interfaces, parameters, return values, states, and error
 codes of the SDK. For the integration flow and best practices, see `Integration.md`.
@@ -61,12 +61,12 @@ normal — do not call the create API again while it is in progress.
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `rtcInfo` | `TCloudEffectRtcInfo` | Yes | Room and identity information, see 3.3 |
-| `prompt` | NSString | **Exactly one of** `prompt` / `editingType` | Natural-language description of the target effect; non-empty, at most 1000 characters, see 3.5.3 |
+| `prompt` | NSString | **Exactly one of** `prompt` / `editingType` | Natural-language description of the target effect; non-empty, at most 4096 characters, see 3.5.3 |
 | `editingType` | `TCloudEffectEditingType` | **Exactly one of** `prompt` / `editingType` | Editing scenario, see 3.5. Leave it unset when using `prompt` |
-| `imageUrls` | NSArray<NSString *> | No | Reference images, at most 2, each a publicly reachable `http(s)` image URL of at most 2048 characters. http(s) only: `ssupload:` / base64 / blob / file are not accepted. Mutually exclusive with `imageUrl` |
+| `imageUrls` | NSArray<NSString *> | No | Reference images: up to 2 for VU V2, up to 1 for VU V1 and the XX model (`editing_xx_2_2`); each must be a publicly reachable `http(s)` image URL of at most 2048 characters. http(s) only: `ssupload:` / base64 / blob / file are not accepted. Mutually exclusive with `imageUrl` |
 | `imageUrl` | NSString | No | Legacy single reference image; do not set it together with `imageUrls` |
-| `enhancePrompt` | NSNumber * | No | Prompt enhancement; `nil` = unset (the server default applies, on). **Applies to the `prompt` path only** |
-| `model` | `TCloudEffectModel` | `EDITING_VU_V2` | Backend model, defaults to `TCloudEffectModelEditingVuV2`; only explicit `TCloudEffectModelEditingVuV1` rejects `prompt`, see 3.5.1 |
+| `enhancePrompt` | NSNumber * | No | Prompt enhancement; `nil` = unset (the server default applies, on). **Applies to the `prompt` path only**; not offered by `editing_xx_2_2` (ignored and not sent) |
+| `model` | `TCloudEffectModel` | No | Backend model, see 3.5.1; defaults to `TCloudEffectModelEditingVuV2` when unset; only explicit `TCloudEffectModelEditingVuV1` rejects `prompt` |
 | `resolution` | `TCloudEffectResolution` | No | Output resolution, see 3.5.2. Not calling `setResolution:` means "do not send" (`getResolution` returns `NSNumber *`, `nil` = unset); the server decides (720p) |
 | `moderationLevel` | `TCloudEffectModerationLevel` | No | Content moderation level, see 3.6; defaults to `TCloudEffectModerationLevelStrict` |
 | `region` | `TCloudEffectRegion` | No | Service region. Defaults to `TCloudEffectRegionCN`; overseas services must explicitly set `TCloudEffectRegionGlobal` |
@@ -155,38 +155,49 @@ rtc.userSigProvider = ^NSString *(NSString *userId) {
 
 #### 3.5.1 `model` values
 
-Defaults to `TCloudEffectModelEditingVuV2` when unset; set `TCloudEffectModelEditingVuV1` explicitly only for legacy behavior.
+Defaults to `TCloudEffectModelEditingVuV2` when unset; explicitly switch to `TCloudEffectModelEditingVuV1` or `TCloudEffectModelEditingXx22` as needed.
 
-| Enum member | Code | Description |
-|---|---|---|
-| `TCloudEffectModelEditingVuV1` | `1` | Legacy model; does not support `prompt` |
-| `TCloudEffectModelEditingVuV2` | `2` | Supports `prompt` |
+| Enum member | Code | Wire name | Description |
+|---|---|---|---|
+| `TCloudEffectModelEditingVuV1` | `1` | `editing_vu_v1` | Legacy VU V1 model; does not support `prompt`; supports 1 reference image only |
+| `TCloudEffectModelEditingVuV2` | `2` | `editing_vu_v2` | VU V2 model (default); supports `prompt`, prompt enhancement, and 0~2 reference images |
+| `TCloudEffectModelEditingXx22` | `3` | `editing_xx_2_2` | XX model; supports `prompt` and preset scenarios, at most 1 reference image, no prompt enhancement, pixel-pair output resolution |
 
 > `model` is passed to `setModel:` as a `TCloudEffectModel`; when unset it defaults to `TCloudEffectModelEditingVuV2` and sends `Model=editing_vu_v2`;
 > only explicit `TCloudEffectModelEditingVuV1` rejects `prompt` locally.
 >
-> ⚠️ `TCloudEffectModelEditingVuV1` (explicit only) supports **1** reference image only;
-> `TCloudEffectModelEditingVuV2` and newer models support **0~2** images.
+> ⚠️ Reference image limit: `TCloudEffectModelEditingVuV2` supports **0~2** images; `TCloudEffectModelEditingVuV1` and `TCloudEffectModelEditingXx22` support **at most 1** image (more than 1 is rejected locally).
 >
-> On v1, `updateEffectWithOptions:` supports at most 1 reference image, and `prompt` is rejected locally; clearing the reference image via the update call is not supported on v1.
+> ⚠️ `TCloudEffectModelEditingXx22` (XX model) **does not offer prompt enhancement**: even if `enhancePrompt` is set (including in `updateEffectWithOptions:`), the SDK ignores it and omits the enhancement field. Clearing the reference image via `nil` or an empty array in `updateEffectWithOptions:` is supported.
+>
+> On VU V1, `updateEffectWithOptions:` supports at most 1 reference image, and `prompt` is rejected locally; clearing the reference image via the update call is not supported on VU V1.
 
 #### 3.5.2 `resolution` values
 
 | Enum member | Code | Description |
 |---|---|---|
-| `TCloudEffectResolutionP720` | `1` | 720p |
-| `TCloudEffectResolutionP1080` | `2` | 1080p |
+| `TCloudEffectResolution720x1280` | `3` | Portrait 720p (recommended) |
+| `TCloudEffectResolution1280x720` | `4` | Landscape 720p (recommended) |
+| `TCloudEffectResolution1080x1920` | `5` | Portrait 1080p (recommended) |
+| `TCloudEffectResolution1920x1080` | `6` | Landscape 1080p (recommended) |
+| `TCloudEffectResolutionP720` (deprecated) | `1` | 720p (legacy; prefer `720x1280` or `1280x720`) |
+| `TCloudEffectResolutionP1080` (deprecated) | `2` | 1080p (legacy; prefer `1080x1920` or `1920x1080`) |
 
 > `resolution` is passed to `setResolution:` as a `TCloudEffectResolution`; when unset,
 > `getResolution` returns `nil`, meaning the field is not sent and the server decides
 > (720p default).
+>
+> **Per-model wire mapping**:
+> - **VU models (`editing_vu_v1` / `editing_vu_v2`)**: the four explicit orientation values fold to `720p` / `1080p`.
+> - **XX model (`editing_xx_2_2`)**: outputs `WxH` pixel pairs — `720x1280` / `1280x720` are sent as-is, while `1080x1920` → `1088x1920` and `1920x1080` → `1920x1088` (aligned to multiples of 16).
+> - **Legacy `TCloudEffectResolutionP720` / `TCloudEffectResolutionP1080` compatibility**: under the XX model, `TCloudEffectRealtime` converts them according to the capture orientation (720p → `1280x720` / `720x1280`, 1080p → `1920x1088` / `1088x1920`), while standalone `TCloudEffect` treats them as landscape (`1280x720` / `1920x1088`).
 
 #### 3.5.3 `prompt` rules
 
-- Non-empty string, at most 1000 characters;
-- The default model is `TCloudEffectModelEditingVuV2` and supports `prompt`; only explicit `TCloudEffectModelEditingVuV1` is rejected locally (see 3.5.1);
+- Non-empty string, at most 4096 characters;
+- The default model is `TCloudEffectModelEditingVuV2` and supports `prompt` (`TCloudEffectModelEditingXx22` supports it too); only explicit `TCloudEffectModelEditingVuV1` is rejected locally (see 3.5.1);
 - At creation, set exactly one of `prompt` / `editingType`; setting both or neither returns `nil`;
-- `enhancePrompt` applies to the `prompt` path only; with `editingType` the server decides.
+- `enhancePrompt` applies to the `prompt` path only; with `editingType` the server decides; `TCloudEffectModelEditingXx22` does not offer prompt enhancement and ignores it when set.
 
 ### 3.6 `moderationLevel` values
 
@@ -217,7 +228,7 @@ options.rtcInfo = rtc;
 [options setModel:TCloudEffectModelEditingVuV2];   // default is v2; may also be set explicitly
 [options setImageUrls:@[@"https://example.com/ref-1.png"]]; // optional, 0~2 images
 [options setEnhancePrompt:@YES];                   // optional
-[options setResolution:TCloudEffectResolutionP1080]; // optional
+[options setResolution:TCloudEffectResolution1080x1920]; // optional
 options.moderationLevel = TCloudEffectModerationLevelStrict;
 
 // Option 2: preset scenario (legacy call still works)
@@ -285,10 +296,10 @@ Fields of `TCloudEffectUpdateOptions`:
 
 | Field | Type | Required | Description |
 |---|---|---|---|
-| `prompt` | NSString | **Exactly one of** `prompt` / `editingType` | New full editing requirement; non-empty, at most 1000 characters |
+| `prompt` | NSString | **Exactly one of** `prompt` / `editingType` | New full editing requirement; non-empty, at most 4096 characters |
 | `editingType` | `TCloudEffectEditingType` | **Exactly one of** `prompt` / `editingType` | New preset scenario, same values as 3.5; unset keeps the current one |
-| `imageUrls` | NSArray<NSString *> | No | New reference images, at most 2, each a publicly reachable `http(s)` URL of at most 2048 characters. **Unset (`nil`) = use no reference image for this update (the server clears it)**; an empty array also clears explicitly; an array replaces |
-| `enhancePrompt` | NSNumber * | No | Applies to the `prompt` path only |
+| `imageUrls` | NSArray<NSString *> | No | New reference images: up to 2 for VU V2, up to 1 for VU V1 and the XX model; each a publicly reachable `http(s)` URL of at most 2048 characters. **Unset (`nil`) = use no reference image for this update (the server clears it)**; an empty array also clears explicitly; an array replaces (clearing is not supported on VU V1) |
+| `enhancePrompt` | NSNumber * | No | Applies to the `prompt` path only; not offered by `editing_xx_2_2` (ignored and not sent) |
 
 Rules:
 
@@ -464,11 +475,11 @@ Same fields as task management's `TCloudEffectOptions`, plus two render containe
 | `rtcInfo` | Room and identity info (`TCloudEffectRtcInfo`); required |
 | `prompt` | Prompt; **exactly one of** `prompt` / `editingType`, see 3.5.3 |
 | `editingType` | Preset scenario; **exactly one of** `prompt` / `editingType`, see 3.5 |
-| `imageUrls` | Reference image array (0~2, http(s) only); mutually exclusive with `imageUrl` |
+| `imageUrls` | Reference image array (0~2 for VU V2, at most 1 for VU V1 and the XX model, http(s) only); mutually exclusive with `imageUrl` |
 | `imageUrl` | Legacy single reference image; optional |
-| `enhancePrompt` | `NSNumber *`; prompt enhancement, `nil` = unset; applies to the prompt path only |
-| `model` | `NSNumber *` (wrapping `TCloudEffectModel`); required when using `prompt`, see 3.5.1 |
-| `resolution` | `NSNumber *` (wrapping `TCloudEffectResolution`), see 3.5.2 |
+| `enhancePrompt` | `NSNumber *`; prompt enhancement, `nil` = unset; applies to the prompt path only; not offered by `editing_xx_2_2` (ignored) |
+| `model` | `NSNumber *` (wrapping `TCloudEffectModel`); defaults to `TCloudEffectModelEditingVuV2`, switchable to `TCloudEffectModelEditingVuV1` / `TCloudEffectModelEditingXx22`; only explicit `V1` rejects `prompt`, see 3.5.1 |
+| `resolution` | `NSNumber *` (wrapping `TCloudEffectResolution`); supports the 4 explicit orientation values and legacy values, see 3.5.2 |
 | `moderationLevel` | Moderation level, see 3.6; defaults to `Strict` |
 | `region` | Service region, see 3.2; defaults to `CN`; overseas services must explicitly set `TCloudEffectRegionGlobal` |
 | `useSubCloud` | `BOOL`; whether to use a TRTC sub-cloud instance. Defaults to `YES` so the host's own TRTC main instance is untouched; set `NO` only when the host does not use the TRTC main instance |
@@ -497,7 +508,7 @@ returns the options object, so calls can be chained.
 |---|---|
 | `createCameraInput:` | Captures camera + microphone and previews into `cameraContainer`; success → `Capturing`, failure → `onError` |
 | `createExternalInput:withAudio:` | Uses host-pushed frames instead of the camera / microphone; returns a handle and enters `Capturing` on the first frame |
-| `setResultStreamListener:` | Per-frame result-stream callback; **setting it stops the SDK from rendering the result into `cameraContainer`** |
+| `setResultStreamListener:` | Per-frame result-stream callback; **setting it stops the SDK from rendering the result into `videoContainer`** |
 | `start` | Join → publish → create task → subscribe; returns the client; `Live` arrives through the state listener |
 | `stop` | Ends the pipeline and stops billing (idempotent) |
 | `updateEffectWithOptions:` | Object form to switch the editing requirement / reference images; `NotReady` before the task exists |
@@ -554,7 +565,7 @@ id<TCloudEffectResultStreamListener> listener = ...;
 ```
 
 - **Setting it stops auto-rendering**: TRTC's custom rendering replaces the built-in renderer, so the
-  result is no longer attached to `cameraContainer`; render the frames yourself if you need a preview.
+  result is no longer attached to `videoContainer`; render the frames yourself if you need a preview.
   Set it to `nil` to restore auto-rendering.
 - **Frames are borrowed**: they are invalid after the callback returns; copy before using
   asynchronously.
@@ -619,6 +630,7 @@ rt.onStateChangeListener = ^(TCloudEffectRealtimeState state) {
 
 | Date | Version | Notes |
 |---|---|---|
+| 2026-12-30 | 1.6.0 | Added the XX model `TCloudEffectModelEditingXx22` (`editing_xx_2_2`, enum value `3`): supports natural-language prompts and preset scenarios, accepts at most 1 reference image, and does not offer prompt enhancement (`enhancePrompt` is ignored and omitted); added 4 explicit orientation values to `TCloudEffectResolution` (`720x1280` / `1280x720` / `1080x1920` / `1920x1080`), deprecating legacy `P720` / `P1080` while preserving compatibility (under the XX model, resolutions map to `1280x720` / `720x1280` / `1920x1088` / `1088x1920` by orientation); increased prompt length limit to `4096` characters. |
 | 2026-12-14 | 1.5.0 | Added `prompt` / `imageUrls` / `enhancePrompt` / `model` / `resolution`; `prompt` and `editingType` are mutually exclusive; removed `TCloudEffectEditingTypeUnspecified`; reference images now accept http(s) URLs only (removed `ssupload:`); `updateEffect` gained the object form `TCloudEffectUpdateOptions` / `updateEffectWithOptions:`, and leaving `imageUrls` unset clears the reference image. |
 | 2026-11-26 | 1.4.1 | Docs: added the "Integration Modes and the Two Links" section, clarifying the responsibilities and hand-off between the control plane and the realtime link, with sequence diagrams for Mode A / Mode B. No interface or behavior changes. |
 | 2026-11-20 | 1.4.0 | Added the realtime entry `TCloudEffectRealtime`: TRTC built in, input camera + microphone to render the AI-processed video + audio into `videoContainer`; the result audio is not played locally by default (volume set to 0 to avoid echo); added `TCloudEffectVideoProfile`, `TCloudEffectRealtimeState` and error codes `CAMERA_PERMISSION_DENIED` / `MEDIA_ERROR`; **breaking change**: removed the static `anchorUserSig` / `effectUserSig` fields and setters — a short-lived signature must now be supplied through `userSigProvider`; control-plane envelope auth now uses `effectUserId` (host signatures no longer leave the client); added Android / iOS external input `createExternalInput` (custom capture).; added result-stream listener `setResultStreamListener` (video/audio; disables auto-rendering) |

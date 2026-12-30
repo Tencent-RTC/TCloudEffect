@@ -1,6 +1,6 @@
 # Real-Time Editing SDK for Android · Integration
 
-> **Last updated**: 2026-12-14　　**SDK version**: 1.5.0　　**Platform**: Android (`minSdk 21`)
+> **Last updated**: 2026-12-30　　**SDK version**: 1.6.0　　**Platform**: Android (`minSdk 21`)
 
 This document is for developers integrating the real-time editing capability into an Android app.
 For parameters, return values, states, and error codes, see `API.md`.
@@ -10,10 +10,15 @@ For parameters, return values, states, and error codes, see `API.md`.
 ## 1. Overview
 
 Real-time editing processes your live audio/video picture in the cloud, produces one **effect
-picture**, and pushes it into your real-time communication room under a separate identity.
-You subscribe to that identity and render it.
+picture**, and pushes it into an RTC room under a separate identity. Whether the SDK subscribes and
+renders that picture for you, or you do it yourself, depends on the integration mode you pick (see 1.2).
 
-Four capabilities are available:
+There are two ways to specify the editing requirement. Exactly **one** of them is used when creating
+or switching an effect:
+
+**Option 1: a preset scenario (`editingType`)**
+
+Four preset scenarios:
 
 | Capability | `editingType` enum member | Description |
 |---|---|---|
@@ -22,91 +27,166 @@ Four capabilities are available:
 | Subject replacement | `TCloudEffectEditingType.SUBJECT_REPLACEMENT` | Replaces the subject with the one in the reference image |
 | Background replacement | `TCloudEffectEditingType.BACKGROUND_REPLACEMENT` | Replaces the background with the reference image |
 
-Besides the preset scenarios above (`editingType`), you can describe the target effect directly
-with a natural-language prompt (`prompt`). The two are **mutually exclusive** at creation and
-when switching, see 6.2.
+**Option 2: a natural-language prompt (`prompt`)**
 
-### 1.1 Scope
+Describe the intended picture in one sentence, without being limited to a preset scenario:
 
-The SDK offers two entry points:
+```java
+options.setPrompt("Turn the background into a snowy mountain, keep the person and motion");
+```
 
-- **Built-in link integration (recommended)**: `TCloudEffectRealtime`. TRTC is built in; the SDK captures, joins,
-  publishes, creates the task, subscribes and renders. You only provide the camera + microphone
-  and render containers.
-- **Self-built link integration**: `TCloudEffect`. The SDK only creates, switches, and ends effect tasks;
-  capture, publishing, subscribing, and rendering are done by your own RTC capability.
+Either option can be combined with reference images (`imageUrls`): 0~2 with `EDITING_VU_V2`,
+only 1 with the legacy model and the XX model `EDITING_XX_2_2`. Using `prompt` works with the default VU V2 model; only an explicit legacy model rejects it.
+See 6.2 for the full rules and for how to switch at runtime.
 
-| Audio/video link does | Task management does |
-|---|---|
-| Capture, join, publish, subscribe, render | Create, switch, and end effect tasks |
-| Create the task; track state; start and stop billing | Track task state; start and stop billing |
-| Report errors through one callback | Report errors through one callback |
+The XX model uses the same interaction flow as VU V2, but supports only 1 reference
+image, has no prompt enhancement, and sends its output resolution as WxH pixel pairs
+in the orientation of the captured picture (see the API reference).
 
-The single point of contact between task management and your room layer is **`client.getEffectUserId()`**.
-The effect picture appears in your room under that identity; subscribe to it to receive it.
+### 1.1 The Full Real-Time Editing Flow
 
-TRTC is provided by the host (not bundled with the SDK); any API-compatible version works.
+The scope of the SDK is clear: **the SDK turns your picture into the AI-processed picture**. How capture,
+the room, and rendering are arranged stays up to you.
 
-> The built-in link uses a TRTC sub-cloud instance by default (`TCloudEffectRealtimeOptions.useSubCloud = true`), so the host's own TRTC main instance is not occupied and can run its own room at the same time. Set `useSubCloud` to `false` only when the host does not use the TRTC main instance.
+Every effect session goes through the same six stages, from capture to the effect picture. Your
+picture "goes out and comes back": it travels upstream into an RTC room under the **host identity**,
+is processed by the cloud AI, returns to the **same room** under the **effect identity**, and is then
+taken back by you:
 
-### 1.2 Requirements
+![The full real-time editing flow](./assets/realtime-flow.svg)
 
-| Item | Requirement |
-|---|---|
-| OS | Android 5.0 (API 21) or later |
-| Language | Java 8 / Kotlin (Kotlin can call the Java API directly) |
-| Permissions | `INTERNET`; camera and microphone are requested by your RTC capability |
-| Network | Public internet access; the reference image must be reachable by the service |
-| Third-party dependencies | **None** |
+The six stages break down as follows:
 
-### 1.3 Integration Modes and Responsibilities
-
-The real-time editing SDK consists of two parts:
-
-- **Task management**: create, switch, and end effect tasks; maintain task state and billing.
-- **Audio/video link**: capture, join the room, publish, subscribe to the effect picture, and render.
-
-Task management is always handled by the SDK. The audio/video link has two integration modes:
-
-| Mode | Who owns the audio/video link | When to use |
+| Stage | What happens | Who can own it |
 |---|---|---|
-| **Mode A: built-in link integration** | The SDK's built-in RTC | You want an out-of-the-box integration |
-| **Mode B: self-built link integration** | Your own TRTC | You already have an RTC stack |
+| ① Capture | Obtain the camera / microphone picture, or a picture you produce yourself | The SDK or you |
+| ② Join | Join the RTC room as the **host identity** `anchorId` | The SDK or you |
+| ③ Publish | Send the picture upstream as the input of the cloud AI | The SDK or you |
+| ④ **Cloud AI processing** | Produce one **AI-processed picture** from the reference images or the prompt | **Always the SDK and the cloud** |
+| ⑤ Subscribe | Receive the effect picture published under the **effect identity** `effectUserId` | The SDK or you |
+| ⑥ Render | Display the effect picture, or process it further | The SDK or you |
 
-#### 1.3.1 Responsibilities and Hand-off
+Only stage ④ is always owned by this SDK and the cloud. Who owns the other five stages depends on
+the integration mode you pick (see 1.2).
 
-| | Task management | Audio/video link |
+**The two identities in the flow**
+
+| Identity | Role | Notes |
 |---|---|---|
-| What it does | Create, switch, and end effect tasks; maintain state and billing | Capture, join, publish, subscribe, render |
-| Credentials | `rtcInfo`: `appId` / `roomId` / `anchorId` / `effectUserId` + `userSigProvider` | Same |
-| Mode A owned by | The SDK | The SDK's built-in RTC |
-| Mode B owned by | The SDK | Your TRTC |
-| Hand-off | `client.effectUserId` (Mode B subscribes to it) | Handled inside Mode A |
+| `anchorId` | Host identity; publishes the input | The cloud uses its stream as the AI input |
+| `effectUserId` | Effect-picture identity | Joins and publishes the effect picture after the task goes live |
 
-`anchorId` is the host identity that publishes the input stream. `effectUserId` is the effect-picture
-identity that publishes after the task goes live. Both `userSig` values are issued by your business server and fetched per identity through `userSigProvider(userId)` (the SDK does not accept a static `userSig` field).
+Both `userSig` values are issued by your business server and fetched per identity through
+`userSigProvider(userId)` (the SDK does not accept a static `userSig` field). The two identities
+**must differ**.
 
-#### 1.3.2 Mode A: Built-in Link Integration (Recommended)
+**Other viewers in the room**
 
-Use `TCloudEffectRealtime`; the SDK handles capture, joining, publishing, task creation, subscription,
-and rendering internally. You only provide the input and the result container.
+The six stages above describe the side that **produces** the effect picture. If your business also
+has viewers (co-hosts, spectators), the viewer side **does not integrate this SDK** — a plain RTC
+SDK is enough:
 
-#### 1.3.3 Mode B: Self-Built Link Integration
-
-The SDK owns only the effect task. You join and publish with TRTC as `anchorId`, then subscribe to
-`client.effectUserId` after the task goes live. Joining, publishing, subscription, and rendering
-remain under your control.
-
-#### 1.3.4 Choosing a Mode
-
-| Your situation | Recommendation |
+| Integration mode | How viewers see the effect picture |
 |---|---|
-| You want the SDK to manage the room, capture, and rendering | Mode A |
-| You already have an RTC stack, room lifecycle, or rendering layer | Mode B |
+| Mode 1 / mode 2 | Join **the same room** with the TRTC SDK and subscribe to `effectUserId` |
+| Mode 3 | Subscribe, inside your own pipeline, to the **AI-processed picture** you publish back |
 
-#### 1.3.5 Integration Sequence
+> **⚠️ Viewers must subscribe to the effect identity `effectUserId`, not to `anchorId`.**
+> The `anchorId` stream is the **raw input** sent to the cloud; subscribing to the wrong identity
+> shows viewers the unprocessed picture. If viewers should never see the raw picture, restrict
+> subscription to the `anchorId` stream on your business side.
 
-##### Mode A: Built-in Link Integration
+> **⚠️ The only hard timing constraint in the flow**
+> After the task goes live, the backend waits about **15 seconds** for the video uplink. If no video
+> arrives, it closes the session automatically and no effect picture is produced. So **publish first,
+> then create the task**; if you create the task first, start publishing within about 15 seconds.
+> Modes 1 and 3 guarantee this internally; only mode 2 requires you to handle it.
+
+### 1.2 Which Situation Are You In
+
+Choose the integration mode that matches the capability you **already have**:
+
+| Your situation | Integration mode | Stages the SDK covers for you |
+|---|---|---|
+| No real-time audio/video capability yet; you want results fast | **Mode 1: full-link quick integration** (1.3.1) | ① – ⑥, all of them |
+| Already using TRTC; you want to add effects to an existing room | **Mode 2: integrate into an existing TRTC room** (1.3.2) | ④ only |
+| You produce and render the picture yourself, or you need to process it before/after the AI | **Mode 3: integrate as a frame processor** (1.3.3) | ② ③ ④ ⑤; you own ① and ⑥ |
+
+> **A prerequisite shared by all three modes**: each one needs a Tencent Cloud TRTC application.
+> The cloud AI always pulls its input from, and pushes the **AI-processed picture** back into, a TRTC
+> room, so all three modes need a TRTC application to carry the AI processing link. In mode 3 that
+> room is purely an **AI processing channel** — where the picture comes from and who you publish it
+> to stay entirely up to you.
+
+### 1.3 The Three Integration Modes
+
+#### 1.3.1 Mode 1: Full-Link Quick Integration
+
+Use `TCloudEffectRealtime`. The SDK handles capture, joining, publishing, task creation,
+subscription and rendering internally. You only provide the render container and have your business
+server issue the `userSig`.
+
+| What you do | What the SDK does for you |
+|---|---|
+| Provide `rtcInfo` and the `videoContainer` | Capture, join, publish, create the task, subscribe, render |
+| Request camera / microphone permissions | Publish timing, subscription retries, error normalization |
+
+Best for: utility apps, virtual try-on / try-makeup previews, effect validation and PoCs.
+
+#### 1.3.2 Mode 2: Integrate Into an Existing TRTC Room
+
+Use `TCloudEffect`. The SDK only creates, switches and ends the effect task; joining, publishing,
+subscription and rendering stay in your existing TRTC code. The two sides meet through a room identity.
+
+The single point of contact with your room layer is **`client.getEffectUserId()`**. The effect picture
+appears in your room under that identity; subscribe to it to receive it.
+
+| What you do | What the SDK does for you |
+|---|---|
+| Join as `anchorId`, publish, confirm publishing started | Create, switch and end the effect task |
+| Subscribe to `client.getEffectUserId()` and render | Track task state, start and stop billing |
+| Honour the 15-second uplink timing from 1.1 yourself | Report errors through one callback |
+
+Best for: live streaming, co-hosting and interactive entertainment already in production — the effect
+picture enters the **existing room**, so other viewers and cloud recording can see it too.
+
+#### 1.3.3 Mode 3: Integrate as a Frame Processor
+
+Also uses `TCloudEffectRealtime`, but the input becomes frames you push and the output becomes a
+per-frame callback: replace `createCameraInput(profile)` with `createExternalInput(profile, withAudio)`,
+and take the result through `setResultStreamListener(listener)`. The SDK then acts as an **AI frame
+processor**: frames in, effect frames out, without touching your room or your rendering.
+
+| What you do | What the SDK does for you |
+|---|---|
+| Produce the picture and push it with `pushVideoFrame(...)` | Join, publish, create the task, subscribe |
+| Receive effect frames through `setResultStreamListener(...)` | Cloud AI processing |
+| Render, mix, or plug the AI-processed picture back into your own pipeline | Publish timing and subscription retries |
+
+Best for:
+
+- Your own capture and rendering pipeline stays in charge — take the **AI-processed picture** back
+  and plug it into your own link;
+- Pre-processing **before** the AI (local beautification, cropping) or post-processing **after** it
+  (watermarks, mixing);
+- Picture sources that are not a camera (screen sharing, canvas, video files, custom capture).
+
+> **Notes for mode 3**
+> - `createExternalInput(profile)` is video only; `createExternalInput(profile, true)` enables custom
+>   audio and checks the microphone permission. No camera permission is needed when the camera stays closed.
+> - **The first frame decides readiness**: `CAPTURING` is entered only after the first video frame
+>   arrives; if no frame arrives within 10 seconds, `MEDIA_ERROR` is reported.
+> - **No automatic preview**: external input is not rendered into `cameraContainer`; render it
+>   yourself if you need a local preview.
+> - Once `setResultStreamListener` is set, the SDK **stops rendering the result into `videoContainer`**
+>   (custom and built-in rendering are mutually exclusive). Result frames are **borrowed**: they expire
+>   when the callback returns, so copy them if you need to keep them.
+> - End-to-end latency adds up: your own link + the TRTC round trip + AI processing. Leave headroom
+>   when designing the solution.
+
+#### 1.3.4 Integration Sequence
+
+##### Mode 1: Full-Link Quick Integration
 
 ```mermaid
 sequenceDiagram
@@ -126,7 +206,7 @@ sequenceDiagram
     App->>SDK: updateEffect / stop()
 ```
 
-##### Mode B: Self-Built Link Integration
+##### Mode 2: Integrate Into an Existing TRTC Room
 
 ```mermaid
 sequenceDiagram
@@ -144,10 +224,57 @@ sequenceDiagram
     App->>SDK: createEffectClient(...) + start()
     SDK-->>App: onStateChange(ACTIVE)
 
-    App->>TRTC: Subscribe to the effect picture (client.effectUserId)
+    App->>TRTC: Subscribe to the effect picture (client.getEffectUserId())
     App->>SDK: updateEffect / stop()
     App->>TRTC: Stop subscribing / leave the room
 ```
+
+##### Mode 3: Integrate as a Frame Processor
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant Src as Your picture source
+    participant App as Integrator app
+    participant SDK as Real-Time Editing SDK
+
+    App->>SDK: createRealtimeClient + setResultStreamListener
+    App->>SDK: createExternalInput(profile, withAudio)
+    App->>SDK: start()
+
+    Src-->>App: Raw frames (pre-process them here if needed)
+    App->>SDK: pushVideoFrame(...) (every frame)
+    SDK-->>App: onStateChange(CAPTURING / LIVE)
+    SDK-->>App: onVideoFrame (effect frame, borrowed)
+
+    Note over App: Post-process / render / plug back into your pipeline
+    App->>SDK: updateEffect / stop()
+```
+
+### 1.4 Scope
+
+In every mode the SDK provides **no** user interface (UI). The boundaries of the effect capability are:
+
+| The SDK does | The SDK does not |
+|---|---|
+| Create the effect task, switch reference images and effect types, end the task | Any user interface (UI) |
+| Track task state, start and stop billing | Joining, publishing, subscribing and rendering in mode 2 |
+| Report errors through one callback | Producing and finally rendering the picture in mode 3 |
+
+TRTC is provided by the host (not bundled with the SDK); any API-compatible version works. Modes 1
+and 3 require the host to depend on TRTC; mode 2 does not.
+
+> Modes 1 and 3 use a TRTC sub-cloud instance by default (`TCloudEffectRealtimeOptions.useSubCloud = true`), so the host's own TRTC main instance is not occupied and can run its own room at the same time. Set `useSubCloud` to `false` only when the host does not use the TRTC main instance.
+
+### 1.5 Requirements
+
+| Item | Requirement |
+|---|---|
+| OS | Android 5.0 (API 21) or later |
+| Language | Java 8 / Kotlin (Kotlin can call the Java API directly) |
+| Permissions | `INTERNET`; camera and microphone are requested by your RTC capability |
+| Network | Public internet access; the reference image must be reachable by the service |
+| Third-party dependencies | **None** |
 
 ---
 
@@ -155,7 +282,7 @@ sequenceDiagram
 
 | Item | Description |
 |---|---|
-| Service enabled | No separate activation is required. A single task is capped at 5 minutes in the current version |
+| Service enabled | No separate activation is required. A single task is capped at 5 minutes in the current version; contact Tencent Cloud to enable a longer limit before you go live |
 | RTC application | You have an SDKAppID and a secret key, used to publish and subscribe.<br />**Important:** the application must be added to the Linux allowlist first; otherwise no effect picture is produced. Submit a ticket in the Tencent Cloud console or contact technical support to enable it |
 | Reference image | A publicly reachable `http(s)` image URL |
 
@@ -175,9 +302,10 @@ dependencies {
 
 ## 4. Quick start
 
-> See 1.3 for the responsibilities and choice between the two modes. Built-in link integration comes first, then self-built link integration.
+> See 1.2 for which situation each mode fits and 1.3 for the responsibility split. The following
+> examples follow mode 1, mode 2 and mode 3 in order.
 
-### 4.1 Quick start (built-in link integration · recommended)
+### 4.1 Mode 1: Full-Link Quick Integration
 
 If you do not want to wire RTC yourself, use `TCloudEffectRealtime`: camera + microphone in, the
 AI-processed video + audio rendered into the containers you provide.
@@ -213,18 +341,12 @@ rt.stop();
 > `setEnhancePrompt(...)` / `setResolution(...)` instead of `setEditingType(...)`. The two
 > editing requirements are mutually exclusive.
 
-**External input (custom capture)**: to avoid the camera / microphone, use
-`rt.createExternalInput(...)` instead of `createCameraInput`, then push
-`TCloudEffectVideoFrame` at the target frame rate (audio frames are accepted with `withAudio=true`).
-`CAPTURING` starts only after the first video frame; `cameraContainer` is **not previewed
-automatically** — render your own source if needed.
-
-**Result stream**: `rt.setResultStreamListener(...)` delivers the AI output as video/audio
-frames; setting it stops auto-rendering. Frames are borrowed and invalid after the callback.
+> If the picture does not come from a camera, or you need to process the effect frames yourself,
+> use **mode 3** instead (see 4.3).
 
 ---
 
-### 4.2 Quick start (self-built link integration)
+### 4.2 Mode 2: Integrate Into an Existing TRTC Room
 
 #### 4.2.1 Order
 
@@ -252,7 +374,7 @@ TCloudEffectRtcInfo rtc = new TCloudEffectRtcInfo(
 TCloudEffectOptions options = new TCloudEffectOptions()
         .setRtcInfo(rtc)
         .setPrompt("Turn the background into a snowy mountain, keep the person and motion")
-        .setModel(TCloudEffectModel.EDITING_VU_V2)   // default is v2; may also be set explicitly
+        .setModel(TCloudEffectModel.EDITING_VU_V2)   // required with prompt; must not be legacy
         .setImageUrls(Collections.singletonList("https://example.com/ref-1.png")) // optional, 0~2
         .setRegion(TCloudEffectRegion.GLOBAL); // optional: defaults to CN (mainland China); must set GLOBAL explicitly for overseas services
 
@@ -309,7 +431,7 @@ switch (result) {
 > editing requirement is reused. **Omitting `imageUrls` (`null`) clears the reference image**;
 > `[]` also clears; an array replaces. `ACCEPTED` only means the request was accepted. The
 > switch result is not reported through a separate callback; failures are reported through
-> `setOnErrorListener`. Do not resend just because no receipt arrived — that triggers the switch
+> `setOnErrorListener`. Do not resend merely because no receipt arrived — that triggers the switch
 > twice. The switch has taken effect when **the picture changes**.
 
 #### 4.2.5 Ending a task
@@ -319,13 +441,97 @@ client.stop();
 // the stop request has been sent; completion = setOnStateChangeListener receives ENDED
 ```
 
+---
+
+### 4.3 Mode 3: Integrate as a Frame Processor
+
+For picture sources that are not a camera, for pipelines where your own link owns capture and
+rendering, or for pipelines that need to process the picture before or after the AI. The entry point is the same as mode 1
+(`TCloudEffectRealtime`); only the **input becomes frames you push and the output becomes a per-frame
+callback**.
+
+#### 4.3.1 Order
+
+```
+① Create the client and set setResultStreamListener (must happen before start)
+② createExternalInput(profile, withAudio) to create the input handle
+③ start()                       ← the SDK joins, publishes, creates the task and subscribes
+④ Keep calling pushVideoFrame(...) at the target frame rate
+⑤ Take the AI-processed picture in onVideoFrame and render it or plug it back into your pipeline
+```
+
+#### 4.3.2 Creating the client and pushing frames
+
+```java
+TCloudEffectRealtimeOptions options = new TCloudEffectRealtimeOptions()
+        .setRtcInfo(rtcInfo)                       // a TRTC application is still required, see 1.2
+        .setPrompt("Turn the background into a snowy mountain, keep the person and motion");
+// Mode 3 needs no videoContainer: results arrive through the callback, not through SDK rendering
+
+TCloudEffectRealtimeClient rt = TCloudEffectRealtime.createRealtimeClient(options);
+rt.setOnErrorListener((message, error) ->
+        Log.e("effect", message + " " + TCloudEffectErrorCodeName.of(error.getCode())));
+
+// ① Set the listener first: once set, the SDK no longer renders into videoContainer
+rt.setResultStreamListener(resultListener);
+
+// ② Create the external input (withAudio=false does not request the microphone permission)
+TCloudEffectExternalInput input = rt.createExternalInput(
+        new TCloudEffectVideoProfile(1280, 720, 24, 1600), /* withAudio = */ false);
+
+// ③ Start the link
+rt.start();
+
+// ④ Capture thread: push every frame (pre-process it here if needed)
+input.pushVideoFrame(frame);
+```
+
+#### 4.3.3 Receiving effect frames
+
+```java
+// ⑤ Implement TCloudEffectResultStreamListener
+rt.setResultStreamListener(new TCloudEffectResultStreamListener() {
+    @Override
+    public void onVideoFrame(TCloudEffectVideoFrame frame) {
+        // Effect frame. The frame is borrowed: it expires when the callback returns,
+        // so copy it before any asynchronous use. Post-process it here (watermark, mixing),
+        // then render it or plug it back into your own pipeline.
+    }
+
+    @Override
+    public void onAudioFrame(TCloudEffectAudioFrame frame) {
+        // Effect audio; only needed when withAudio=true
+    }
+});
+```
+
+#### 4.3.4 Ending
+
+```java
+rt.stop();      // ends the task and stops billing (idempotent)
+input.stop();   // the handle expires; later pushes are silently dropped
+```
+
+> **Notes**
+> - **The first frame decides readiness**: `CAPTURING` is entered only after the first video frame
+>   arrives; if no frame arrives within 10 seconds, `MEDIA_ERROR` is reported.
+> - **No automatic preview**: external input is not rendered into `cameraContainer`; render the raw
+>   frames yourself if you need a local preview.
+> - Callbacks run on an internal TRTC thread, **not the main thread**; do no heavy work inside them.
+> - Only the `effectUserId` stream is delivered. Result audio is not played locally, so the host
+>   never hears their own delayed voice.
+> - End-to-end latency adds up: your own link + the TRTC round trip + AI processing. Leave headroom.
+
 ## 5. Main interfaces
 
 | Interface | Description |
 |---|---|
-| `TCloudEffectRealtime.createRealtimeClient(options)` | Realtime: camera + microphone → AI video/audio |
-| `TCloudEffect.createEffectClient(options)` | Creates an effect task |
-| `client.updateEffect(options)` / `client.updateEffect(imageUrl, editingType)` | Switches the editing requirement and reference image; the object form is recommended, see 4.2.4 |
+| `TCloudEffectRealtime.createRealtimeClient(options)` | Modes 1 and 3: the SDK owns the audio/video link |
+| `client.createCameraInput(profile)` | Mode 1: capture the camera + microphone |
+| `client.createExternalInput(profile, withAudio)` | Mode 3: the host pushes picture frames instead |
+| `client.setResultStreamListener(listener)` | Mode 3: receive effect video and audio per frame |
+| `TCloudEffect.createEffectClient(options)` | Mode 2: only creates the effect task; you own the audio/video |
+| `client.updateEffect(options)` / `client.updateEffect(imageUrl, editingType)` | Switches the editing requirement and reference image; the object form is documented in 4.2.4 |
 | `client.stop()` | Sends the stop request (idempotent); completion = `ENDED` |
 
 **Read-only properties of `TCloudEffectClient`**
@@ -344,11 +550,13 @@ State and error come only from callbacks: `setOnStateChangeListener` and `setOnE
 
 ### 6.1 Lifetime of the userSig
 
+> **To keep your account secure, set the UserSig lifetime according to what your business needs.**
+
 - The userSig authenticates **every request**, not just the one that creates the task.
 - **You must** supply a provider through `rtcInfo.setUserSigProvider(...)` (static userSig fields
-  are no longer accepted); the SDK calls it once before each request. Return a **short-lived**
-  signature (5–10 minutes recommended) from your business server, cached locally and refreshed
-  before expiry. Do not start network requests inside the callback:
+  are no longer accepted); the SDK calls it once before each request. Return a signature issued by
+  your business server, cached locally and refreshed before expiry. Do not start network requests
+  inside the callback:
 
 ```java
 rtc.setUserSigProvider(userId -> sigCache.get(userId));   // return a cached value
@@ -360,6 +568,9 @@ rtc.setUserSigProvider(userId -> sigCache.get(userId));   // return a cached val
 > - **Rotate the userSig before it expires.** Once it expires, keep-alive requests fail and
 >   the service automatically ends the task and stops billing; the only option then is to
 >   create a new task.
+> - The longer the lifetime, the wider the window in which a leaked credential can be abused. The
+>   SDK requires a provider instead of a static field precisely so that you can use a shorter
+>   lifetime and rotate it while the session is running.
 
 ### 6.2 Reference images and editing requirements
 
@@ -380,11 +591,12 @@ validation rejects creation); when switching images, `updateEffect` returns `REJ
 Creation must provide exactly one editing requirement; an update may provide at most one, and
 omitting both reuses the last applied requirement:
 
-- `prompt`: a natural-language description, non-empty and at most 1000 characters; using it
+- `prompt`: a natural-language description, non-empty and at most 4096 characters; using it
   requires a non-legacy `model` (default is `EDITING_VU_V2`);
 - `editingType`: a preset scenario; the server applies its built-in prompt.
 
 `enhancePrompt` applies to the `prompt` path only; with `editingType` the server decides.
+The XX model has no prompt enhancement: the SDK never sends this field for it.
 
 ```java
 // Prompt form
@@ -481,7 +693,8 @@ With `minifyEnabled true` enabled (AGP uses R8 by default; legacy ProGuard is al
 
 | Date | Version | Notes |
 |---|---|---|
-| 2026-12-14 | 1.5.0 | Added prompt-based editing: `prompt`, `imageUrls` (0~2), `enhancePrompt`, `model`, `resolution`; `prompt` and `editingType` are mutually exclusive; removed `TCloudEffectEditingType.UNSPECIFIED` (unset is `null`); reference images now accept http(s) URLs only (`ssupload:` removed); `updateEffect` gained the object form, and omitting `imageUrls` clears the reference image. |
+| 2026-12-30 | 1.6.0 | Added the XX model `editing_xx_2_2` (enum value `3`): supports `prompt` and preset scenarios, 1 reference image only, no prompt enhancement; output resolution is sent as WxH pixel pairs in the orientation of the captured picture (720p → `1280x720` / `720x1280`, 1080p → `1920x1088` / `1088x1920`); the prompt length limit is now 4096 characters (4K).; added explicit orientation resolutions to `TCloudEffectResolution`: `720x1280` (portrait 720p), `1280x720` (landscape 720p), `1080x1920` (portrait 1080p), and `1920x1080` (landscape 1080p); `TCloudEffectClient` and `TCloudEffectRealtimeClient` map explicit values consistently (VU models fold them to `720p` / `1080p`; the XX model sends the matching pixel pair, with the 1080 tier aligned to `1088x1920` / `1920x1088`); the legacy `P720` / `P1080` values are deprecated but keep their existing behavior. |
+| 2026-12-14 | 1.5.0 | Added prompt-based editing: `prompt`, `imageUrls` (0~2), `enhancePrompt`, `model`, `resolution`, mutually exclusive with `editingType`; reference images accept http(s) URLs only (removed `ssupload:`); `updateEffect` accepts an options object, and omitting `imageUrls` clears the reference image; removed `TCloudEffectEditingType.UNSPECIFIED` (unset is `null`); the SDK default model is now `editing_vu_v2` (used when `model` is unset; explicit `EDITING_VU_V1` keeps legacy behavior); the realtime link defaults to the TRTC sub-instance (`useSubCloud`, default `true`) without occupying the host TRTC main instance. |
 | 2026-11-26 | 1.4.1 | Docs: added the "Integration Modes and the Two Links" section, clarifying the responsibilities and hand-off between the control plane and the realtime link, with sequence diagrams for Mode A / Mode B. No interface or behavior changes. |
 | 2026-11-20 | 1.4.0 | Added the realtime pipeline: TRTC built in, input camera + microphone to render the AI-processed video + audio into `videoContainer`; the result audio is not played locally by default (to avoid echo); added `TCloudEffectRealtime`, `TCloudEffectVideoProfile` and error codes `CAMERA_PERMISSION_DENIED` / `MEDIA_ERROR`; **breaking change**: removed the static `anchorUserSig` / `effectUserSig` fields and setters — a short-lived signature must now be supplied through `userSigProvider`; control-plane envelope auth now uses `effectUserId` (host signatures no longer leave the client); added Android / iOS external input `createExternalInput` (custom capture).; added result-stream listener `setResultStreamListener` (video/audio; disables auto-rendering) |
 | 2026-11-17 | 1.3.0 | Diagnostics: task logs carry a `[taskId=…]` prefix; failure logs include the error code and RequestId; `setLogger` now receives task-layer logs as well. |
