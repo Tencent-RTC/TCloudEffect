@@ -15,7 +15,7 @@
 | `docs/en/API.md` | 接口说明 · 英文版 |
 | `sdk/tcloud-effect-web.js` | 可直接引用的 ESM 单文件 |
 | `sdk/tcloud-effect-web.min.js` | 同上，压缩版 |
-| `sdk/tcloud-effect-web-1.4.1.tgz` | npm 包（`npm i ./sdk/tcloud-effect-web-1.4.1.tgz`） |
+| `sdk/tcloud-effect-web-1.5.0.tgz` | npm 包（`npm i ./sdk/tcloud-effect-web-1.5.0.tgz`） |
 | `demo/` | 可跑的示例页面（自带静态服务） |
 
 ## 引入
@@ -23,7 +23,7 @@
 **用 npm 包**
 
 ```bash
-npm i ./sdk/tcloud-effect-web-1.4.1.tgz
+npm i ./sdk/tcloud-effect-web-1.5.0.tgz
 ```
 
 ```js
@@ -43,7 +43,7 @@ import { TCloudEffect } from 'tcloud-effect-web'
 ```js
 import {
   TCloudEffect, TCloudEffectOptions, TCloudEffectRtcInfo,
-  TCloudEffectEditingType, TCloudEffectTaskState,
+  TCloudEffectEditingType, TCloudEffectModel, TCloudEffectTaskState,
 } from './sdk/tcloud-effect-web.js'
 
 const options = new TCloudEffectOptions({
@@ -54,8 +54,13 @@ const options = new TCloudEffectOptions({
     // 必填：(userId) => userSig。SDK 每个请求现取，请返回业务服务器签发的短时签名并从缓存读取。
     userSigProvider: rtcInfo.userSigProvider,
   }),
-  imageUrl,
-  editingType: TCloudEffectEditingType.VIRTUAL_TRYON,
+  // 编辑要求二选一：prompt（推荐）或 editingType
+  prompt,
+  model: TCloudEffectModel.EDITING_VU_V2,  // 使用 prompt 时必须显式指定
+  imageUrls,                               // 0~2 张，可省略
+  enhancePrompt,                                 // 可选，仅 prompt 路径生效
+  resolution,                              // 可选，不设置 = 服务端默认 720p
+  // 旧写法：imageUrl, editingType: TCloudEffectEditingType.VIRTUAL_TRYON,
 })
 
 const client = TCloudEffect.createEffectClient(options)
@@ -77,7 +82,7 @@ client.stop();   // 发出结束请求；结束以状态 ENDED 为准
    期间没有画面。
 2. **`setOnStateChangeListener` 收到 `ACTIVE` = 计费开始**（`createEffectClient(...)` 同步返回只完成对象装配，尚未建流，也未开始计费）；
    `client.stop()` 是**唯一**停止计费的动作（幂等）。
-3. **参考图只收公网 `http(s)` URL** —— 不接受本地图片、不接受 base64 内联。
+3. **参考图最多 2 张，只收公网 `http(s)` URL** —— 不接受本地图片、不接受 base64 内联，也不再接受 `ssupload:`。
 
 ## 订阅特效画面要留两条路
 

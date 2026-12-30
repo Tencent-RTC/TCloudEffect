@@ -51,8 +51,53 @@ node serve.mjs</pre>
       <input id="roomId" spellcheck="false" />
       <div class="field-hint" data-i18n="自动生成。数字与字符串是两个不同的房间，这里统一按字符串。">自动生成。数字与字符串是两个不同的房间，这里统一按字符串。</div>
 
-      <label for="imageUrl" data-i18n="参考图 URL">参考图 URL</label>
+      <label for="model" data-i18n="后端模型">后端模型</label>
+      <select id="model">
+        <option value="2" selected>editing_vu_v2</option>
+        <option value="1">editing_vu_v1</option>
+      </select>
+      <div class="field-hint" data-i18n="v1：预设场景 + 1 张参考图；v2：提示词或预设场景 + 最多 2 张参考图，支持提示词增强与输出分辨率。">v1：预设场景 + 1 张参考图；v2：提示词或预设场景 + 最多 2 张参考图，支持提示词增强与输出分辨率。</div>
+
+      <div id="editModeFields">
+        <label for="editMode" data-i18n="编辑方式">编辑方式</label>
+        <select id="editMode">
+          <option value="prompt" selected data-i18n="提示词（推荐）">提示词（推荐）</option>
+          <option value="editingType" data-i18n="预设场景">预设场景</option>
+        </select>
+      </div>
+
+      <div id="promptFields">
+        <label for="prompt" data-i18n="提示词">提示词</label>
+        <textarea id="prompt" rows="3" placeholder="将画面背景变为雪山，保留人物动作" spellcheck="false"></textarea>
+        <div class="field-hint" data-i18n="非空，不超过 1000 字。">非空，不超过 1000 字。</div>
+
+        <label class="inline-check" for="enhancePrompt">
+          <input id="enhancePrompt" type="checkbox" checked />
+          <span data-i18n="启用提示词增强">启用提示词增强</span>
+        </label>
+      </div>
+
+      <div id="editingTypeFields" hidden>
+        <label for="editingType" data-i18n="编辑场景">编辑场景</label>
+        <select id="editingType">
+          <option value="1" data-i18n="风格渲染">风格渲染</option>
+          <option value="2" data-i18n="虚拟换衣">虚拟换衣</option>
+          <option value="3" selected data-i18n="角色替换">角色替换</option>
+          <option value="4" data-i18n="背景替换">背景替换</option>
+        </select>
+      </div>
+
+      <label for="imageUrl" data-i18n="参考图 URL（逗号分隔）">参考图 URL（逗号分隔）</label>
       <input id="imageUrl" placeholder="https://example.com/style.png" spellcheck="false" />
+      <div class="field-hint" data-i18n="选填；公网 http(s)。v1 最多 1 张，v2 最多 2 张；不填表示不使用参考图。">选填；公网 http(s)。v1 最多 1 张，v2 最多 2 张；不填表示不使用参考图。</div>
+
+      <div id="resolutionFields">
+        <label for="resolution" data-i18n="输出分辨率">输出分辨率</label>
+        <select id="resolution">
+          <option value="1" selected>720p</option>
+          <option value="2">1080p</option>
+        </select>
+      </div>
 
       <label for="region" data-i18n="服务区域">服务区域</label>
       <select id="region">
@@ -60,14 +105,6 @@ node serve.mjs</pre>
         <option value="1" data-i18n="全球（海外）">全球（海外）</option>
       </select>
       <div class="field-hint" data-i18n="海外客户必须显式切换为「全球」；不切换会走中国大陆后端。">海外客户必须显式切换为「全球」；不切换会走中国大陆后端。</div>
-
-      <label for="editingType" data-i18n="编辑场景">编辑场景</label>
-      <select id="editingType">
-        <option value="1" data-i18n="风格迁移">风格迁移</option>
-        <option value="2" data-i18n="虚拟试穿">虚拟试穿</option>
-        <option value="3" selected data-i18n="主体替换">主体替换</option>
-        <option value="4" data-i18n="背景替换">背景替换</option>
-      </select>
 
       <div class="actions">
         <button id="joinBtn" type="button" data-i18n="创建并连接">创建并连接</button>
@@ -84,6 +121,43 @@ node serve.mjs</pre>
 
       <label data-i18n="任务">任务</label>
       <pre id="sessionData" class="session">尚未建任务</pre>
+
+      <div id="modifySection" hidden>
+        <label data-i18n="修改效果">修改效果</label>
+
+        <div id="modifyModeFields">
+          <label for="modifyMode" data-i18n="修改方式">修改方式</label>
+          <select id="modifyMode">
+            <option value="prompt" selected data-i18n="提示词">提示词</option>
+            <option value="editingType" data-i18n="预设场景">预设场景</option>
+          </select>
+        </div>
+
+        <div id="modifyPromptFields">
+          <label for="modifyPrompt" data-i18n="修改提示词">修改提示词</label>
+          <textarea id="modifyPrompt" rows="2" placeholder="为画面增加赛博朋克霓虹光效，保留人物动作" spellcheck="false"></textarea>
+          <label class="inline-check" for="modifyEnhancePrompt">
+            <input id="modifyEnhancePrompt" type="checkbox" checked />
+            <span data-i18n="启用提示词增强">启用提示词增强</span>
+          </label>
+        </div>
+
+        <div id="modifyEditingTypeFields" hidden>
+          <label for="modifyEditingType" data-i18n="修改场景">修改场景</label>
+          <select id="modifyEditingType">
+            <option value="1" data-i18n="风格渲染">风格渲染</option>
+            <option value="2" data-i18n="虚拟换衣">虚拟换衣</option>
+            <option value="3" selected data-i18n="角色替换">角色替换</option>
+            <option value="4" data-i18n="背景替换">背景替换</option>
+          </select>
+        </div>
+
+        <label for="modifyImageUrl" data-i18n="修改参考图 URL（逗号分隔）">修改参考图 URL（逗号分隔）</label>
+        <input id="modifyImageUrl" placeholder="https://example.com/ref-2.png" spellcheck="false" />
+        <div class="field-hint" data-i18n="留空表示本次不使用参考图；v1 旧协议下不会发送图片字段。">留空表示本次不使用参考图；v1 旧协议下不会发送图片字段。</div>
+
+        <button id="modifyBtn" type="button" class="secondary full" data-i18n="应用修改">应用修改</button>
+      </div>
     </section>
 
     <section class="card">

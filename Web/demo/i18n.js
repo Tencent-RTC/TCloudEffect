@@ -48,18 +48,39 @@ export const EN = {
   '房间号': 'Room ID',
   '自动生成。数字与字符串是两个不同的房间，这里统一按字符串。':
     'Generated automatically. Numeric and string room IDs are different rooms; this page always uses a string.',
-  '参考图 URL': 'Image URL',
+  '编辑方式': 'Editing mode',
+  '提示词（推荐）': 'Prompt (recommended)',
+  '预设场景': 'Preset scenario',
+  '提示词': 'Prompt',
+  '非空，不超过 1000 字。': 'Non-empty, at most 1000 characters.',
+  '后端模型': 'Backend model',
+  'v1：预设场景 + 1 张参考图；v2：提示词或预设场景 + 最多 2 张参考图，支持提示词增强与输出分辨率。':
+    'v1: preset scenario + 1 reference image; v2: prompt or preset scenario + up to 2 reference images, with prompt enhancement and output resolution.',
+  '启用提示词增强': 'Enable prompt enhancement',
+  '参考图 URL（逗号分隔）': 'Image URLs (comma-separated)',
+  '选填；公网 http(s)。v1 最多 1 张，v2 最多 2 张；不填表示不使用参考图。':
+    'Optional; public http(s). v1 allows 1 image, v2 allows up to 2; leave empty to use no reference image.',
+  '输出分辨率': 'Output resolution',
   '服务区域': 'Service region',
   '中国大陆（默认）': 'Mainland China (default)',
   '全球（海外）': 'Global (overseas)',
   '海外客户必须显式切换为「全球」；不切换会走中国大陆后端。':
     'Overseas customers must explicitly switch to “Global”; otherwise the mainland China backend is used.',
   '编辑场景': 'Editing type',
-  '风格迁移': 'Style transfer',
-  '虚拟试穿': 'Virtual try-on',
-  '主体替换': 'Subject replacement',
+  '风格渲染': 'Style rendering',
+  '虚拟换衣': 'Virtual outfit change',
+  '角色替换': 'Character replacement',
   '背景替换': 'Background replacement',
   '创建并连接': 'Create and connect',
+  '修改效果': 'Modify effect',
+  '修改方式': 'Modify mode',
+  '修改提示词': 'Modify prompt',
+  '修改场景': 'Modify scenario',
+  '修改参考图 URL（逗号分隔）': 'Modify image URLs (comma-separated)',
+  '留空表示本次不使用参考图；v1 旧协议下不会发送图片字段。':
+    'Leave empty to use no reference image; on v1 the legacy protocol sends no image field.',
+  '应用修改': 'Apply modification',
+  '修改结果：{result}': 'Modify result: {result}',
   '挂断': 'Hang up',
   '清空日志': 'Clear log',
   '任务': 'Task',
@@ -82,8 +103,17 @@ export const EN = {
   '❌ TRTC App ID 不能为空': '❌ TRTC App ID is required',
   '❌ SecretKey 不能为空': '❌ SecretKey is required',
   '❌ 房间号不能为空': '❌ Room ID is required',
-  '❌ 参考图 URL 不能为空（只接受公网 http(s) URL）':
-    '❌ Image URL is required (public http(s) URL only)',
+  '❌ 参考图最多 2 张': '❌ At most 2 reference images',
+  '❌ v1 最多支持 1 张参考图': '❌ v1 supports at most 1 reference image',
+  '❌ 参考图 URL 非法（只接受公网 http(s) URL）':
+    '❌ Invalid reference image URL (public http(s) URL only)',
+  '❌ 提示词不能为空': '❌ Prompt is required',
+  '❌ 提示词不能超过 1000 字': '❌ The prompt must be at most 1000 characters',
+  '❌ 提示词不能使用 editing_vu_v1，请选择 editing_vu_v2':
+    '❌ Prompts cannot use editing_vu_v1; choose editing_vu_v2',
+  '❌ 编辑场景取值非法': '❌ Invalid editing type',
+  '❌ 输出分辨率取值非法': '❌ Invalid output resolution',
+  '❌ 后端模型取值非法': '❌ Invalid backend model',
   '❌ 服务区域取值非法': '❌ Invalid service region',
   '服务区域：{region}': 'Service region: {region}',
   '已在本地签出两把 userSig（主播 + 合成结果，密钥未上传）':
@@ -92,13 +122,13 @@ export const EN = {
   '启动失败': 'Startup failed',
   '已挂断（计费停止）': 'Hung up (billing stopped)',
   '挂断出错：{msg}': 'Hangup failed: {msg}',
-  '就绪。填好 TRTC App ID / SecretKey 与**公网参考图 URL** 后点「创建并连接」。':
-    'Ready. Fill in the TRTC App ID / SecretKey and a **public image URL**, then click "Create and connect".',
+  '就绪。填好 TRTC App ID / SecretKey 与编辑要求（提示词或预设场景）后点「创建并连接」。':
+    'Ready. Fill in the TRTC App ID / SecretKey and an editing requirement (prompt or preset scenario), then click "Create and connect".',
   '⚠️ SDK 内置 TRTC：进房 → 推流 → 建任务 → 订阅 → 输出 AI 结果，全由 TCloudEffectRealtime 完成。':
     '⚠️ The SDK bundles the TRTC flow: join → publish → create → subscribe → output the AI result, all handled by TCloudEffectRealtime.',
   '实时状态 {state}': 'Realtime state {state}',
   '实时错误：{msg}': 'Realtime error: {msg}',
-  '实时已开播（AI 结果已输出）': 'Realtime is live (AI result rendered)',
+  '实时已开播（AI 结果流订阅中）': 'Realtime is live (subscribing to the AI result stream)',
   '已开始采集并连接…': 'Capturing and connecting…',
   '⚠️ demo/config.js 还没填全 —— 现在是手输模式（SecretKey 也可以填进文件，填好就不用每次手输）':
     '⚠️ demo/config.js is incomplete — manual entry mode (you can also put the SecretKey in the file so you do not retype it)',

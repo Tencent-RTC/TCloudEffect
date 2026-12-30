@@ -1,6 +1,6 @@
 # Real-Time Editing SDK for iOS · API reference
 
-> **Last updated**: 2026-11-26　　**SDK version**: 1.4.1　　**Platform**: iOS 12.0 or later
+> **Last updated**: 2026-12-14　　**SDK version**: 1.5.0　　**Platform**: iOS 12.0 or later
 
 This document describes the public interfaces, parameters, return values, states, and error
 codes of the SDK. For the integration flow and best practices, see `Integration.md`.
@@ -14,7 +14,8 @@ codes of the SDK. For the integration flow and best practices, see `Integration.
 | `+[TCloudEffectRealtime createRealtimeClient:]` | **Built-in link integration**: input camera + microphone; the AI-processed video + audio is rendered into `videoContainer` (see section 10) |
 | `+[TCloudEffect createEffectClient:]` | **Self-built link integration**: creates the task only; RTC is yours |
 | `-[TCloudEffectClient start]` | Starts stream creation |
-| `-[TCloudEffectClient updateEffect:editingType:]` | Switches the reference image and capability |
+| `-[TCloudEffectClient updateEffectWithOptions:]` | Switches the editing requirement and reference images (object form, recommended) |
+| `-[TCloudEffectClient updateEffect:editingType:]` | Switches the reference image and editing scenario (legacy positional form) |
 | `-[TCloudEffectClient stop]` | Sends the stop request and stops billing |
 | Read-only properties of `TCloudEffectClient` | Task identifier, state, and billing information |
 | `client.onStateChangeListener` | Receives task state changes |
@@ -60,11 +61,24 @@ normal — do not call the create API again while it is in progress.
 | Parameter | Type | Required | Description |
 |---|---|---|---|
 | `rtcInfo` | `TCloudEffectRtcInfo` | Yes | Room and identity information, see 3.3 |
-| `imageUrl` | NSString | Yes | Reference image; must be a publicly reachable `http(s)` URL |
-| `editingType` | `TCloudEffectEditingType` | Yes | Editing scenario, see 3.5; must not be `TCloudEffectEditingTypeUnspecified` |
+| `prompt` | NSString | **Exactly one of** `prompt` / `editingType` | Natural-language description of the target effect; non-empty, at most 1000 characters, see 3.5.3 |
+| `editingType` | `TCloudEffectEditingType` | **Exactly one of** `prompt` / `editingType` | Editing scenario, see 3.5. Leave it unset when using `prompt` |
+| `imageUrls` | NSArray<NSString *> | No | Reference images, at most 2, each a publicly reachable `http(s)` image URL of at most 2048 characters. http(s) only: `ssupload:` / base64 / blob / file are not accepted. Mutually exclusive with `imageUrl` |
+| `imageUrl` | NSString | No | Legacy single reference image; do not set it together with `imageUrls` |
+| `enhancePrompt` | NSNumber * | No | Prompt enhancement; `nil` = unset (the server default applies, on). **Applies to the `prompt` path only** |
+| `model` | `TCloudEffectModel` | `EDITING_VU_V2` | Backend model, defaults to `TCloudEffectModelEditingVuV2`; only explicit `TCloudEffectModelEditingVuV1` rejects `prompt`, see 3.5.1 |
+| `resolution` | `TCloudEffectResolution` | No | Output resolution, see 3.5.2. Not calling `setResolution:` means "do not send" (`getResolution` returns `NSNumber *`, `nil` = unset); the server decides (720p) |
 | `moderationLevel` | `TCloudEffectModerationLevel` | No | Content moderation level, see 3.6; defaults to `TCloudEffectModerationLevelStrict` |
 | `region` | `TCloudEffectRegion` | No | Service region. Defaults to `TCloudEffectRegionCN`; overseas services must explicitly set `TCloudEffectRegionGlobal` |
 | `callbackQueue` | dispatch_queue_t | No | Queue for callbacks; defaults to the main queue |
+
+These fields can also be set one by one with the matching fluent methods (`setRtcInfo:` /
+`setPrompt:` / `setEditingType:` / `setImageUrls:` / `setImageUrl:` / `setEnhancePrompt:` /
+`setModel:` / `setResolution:` / `setModerationLevel:` / `setRegion:`). Every fluent method
+returns the options object, so calls can be chained.
+
+> **Mutual exclusion**: set exactly one of `prompt` / `editingType`; `imageUrl` and
+> `imageUrls` cannot be set together. The default model is `TCloudEffectModelEditingVuV2`, so `prompt` can be used directly; only explicit `TCloudEffectModelEditingVuV1` rejects `prompt`.
 
 **Note**: the service endpoint is built into the SDK and needs no configuration; use `region`
 to select the mainland China or global backend. Every request authenticates with the
@@ -93,9 +107,11 @@ bearer credential in client config means a leak impersonates the host. Supply sh
 signatures through `userSigProvider` instead.
 
 > **Important**
-> `anchorId` and `effectUserId` must be different values and must not be swapped. If they are
-> equal or swapped, the task goes live and billing starts, but the backend automatically closes
-> the session after about 15 seconds without a video uplink, and no effect picture arrives.
+> `anchorId` and `effectUserId` must be different values: when they are equal, `createEffectClient`
+> returns `nil` (creation fails; no task, no billing). They must not be swapped either: a swapped
+> pair is not rejected at creation, but the task goes live and billing starts, and if no video
+> uplink arrives within about 15 seconds, the backend automatically closes the session and no
+> effect picture arrives.
 
 ### 3.4 `TCloudEffectUserSigProvider`
 
@@ -129,11 +145,48 @@ rtc.userSigProvider = ^NSString *(NSString *userId) {
 
 | Enum member | Code | Description |
 |---|---|---|
-| `TCloudEffectEditingTypeStyleTransfer` | `1` | Style transfer |
+| `TCloudEffectEditingTypeStyleTransfer` | `1` | Style rendering |
 | `TCloudEffectEditingTypeVirtualTryon` | `2` | Virtual try-on |
 | `TCloudEffectEditingTypeSubjectReplacement` | `3` | Subject replacement |
 | `TCloudEffectEditingTypeBackgroundReplacement` | `4` | Background replacement |
-| `TCloudEffectEditingTypeUnspecified` | `0` | API sentinel: invalid on create; means "keep current" in `updateEffect` |
+
+> **Leaving `editingType` unset**: at creation it means "use `prompt`"; in `updateEffect` it
+> means "keep the current value" (use `updateEffectWithOptions:` without setting `editingType`).
+
+#### 3.5.1 `model` values
+
+Defaults to `TCloudEffectModelEditingVuV2` when unset; set `TCloudEffectModelEditingVuV1` explicitly only for legacy behavior.
+
+| Enum member | Code | Description |
+|---|---|---|
+| `TCloudEffectModelEditingVuV1` | `1` | Legacy model; does not support `prompt` |
+| `TCloudEffectModelEditingVuV2` | `2` | Supports `prompt` |
+
+> `model` is passed to `setModel:` as a `TCloudEffectModel`; when unset it defaults to `TCloudEffectModelEditingVuV2` and sends `Model=editing_vu_v2`;
+> only explicit `TCloudEffectModelEditingVuV1` rejects `prompt` locally.
+>
+> ⚠️ `TCloudEffectModelEditingVuV1` (explicit only) supports **1** reference image only;
+> `TCloudEffectModelEditingVuV2` and newer models support **0~2** images.
+>
+> On v1, `updateEffectWithOptions:` supports at most 1 reference image, and `prompt` is rejected locally; clearing the reference image via the update call is not supported on v1.
+
+#### 3.5.2 `resolution` values
+
+| Enum member | Code | Description |
+|---|---|---|
+| `TCloudEffectResolutionP720` | `1` | 720p |
+| `TCloudEffectResolutionP1080` | `2` | 1080p |
+
+> `resolution` is passed to `setResolution:` as a `TCloudEffectResolution`; when unset,
+> `getResolution` returns `nil`, meaning the field is not sent and the server decides
+> (720p default).
+
+#### 3.5.3 `prompt` rules
+
+- Non-empty string, at most 1000 characters;
+- The default model is `TCloudEffectModelEditingVuV2` and supports `prompt`; only explicit `TCloudEffectModelEditingVuV1` is rejected locally (see 3.5.1);
+- At creation, set exactly one of `prompt` / `editingType`; setting both or neither returns `nil`;
+- `enhancePrompt` applies to the `prompt` path only; with `editingType` the server decides.
 
 ### 3.6 `moderationLevel` values
 
@@ -157,7 +210,18 @@ TCloudEffectRtcInfo *rtc = [[TCloudEffectRtcInfo alloc]
       return cachedSigFor(userId);
   }];
 
-TCloudEffectOptions *options = [[TCloudEffectOptions alloc]
+// Option 1: natural-language prompt (recommended)
+TCloudEffectOptions *options = [[TCloudEffectOptions alloc] init];
+options.rtcInfo = rtc;
+[options setPrompt:@"Turn the background into a snowy mountain, keep the person and motion"];
+[options setModel:TCloudEffectModelEditingVuV2];   // default is v2; may also be set explicitly
+[options setImageUrls:@[@"https://example.com/ref-1.png"]]; // optional, 0~2 images
+[options setEnhancePrompt:@YES];                   // optional
+[options setResolution:TCloudEffectResolutionP1080]; // optional
+options.moderationLevel = TCloudEffectModerationLevelStrict;
+
+// Option 2: preset scenario (legacy call still works)
+TCloudEffectOptions *legacyOptions = [[TCloudEffectOptions alloc]
     initWithRtcInfo:rtc
            imageUrl:@"https://example.com/ref.png"
         editingType:TCloudEffectEditingTypeVirtualTryon
@@ -202,17 +266,49 @@ Listeners and logging are set on the client; call `start` after setting them:
 > The current state and errors are obtained through the `onStateChangeListener` /
 > `onErrorListener` callbacks. If you need to display them, keep the latest value in the callback.
 
-### 4.3 `updateEffect:editingType:`
+### 4.3 `updateEffectWithOptions:` / `updateEffect:editingType:`
 
-Switches the reference image and the capability. Both are sent in the same request; either one
-may be omitted.
+Updates the editing effect and reference images. The object form is recommended; the legacy
+positional form is still supported.
 
-**Parameters**
+**Object form (recommended)**
+
+```objc
+TCloudEffectUpdateOptions *update = [[TCloudEffectUpdateOptions alloc] init];
+[update setPrompt:@"Add cyberpunk neon lighting while keeping the person and motion"];
+[update setImageUrls:@[@"https://example.com/ref-2.png"]];
+[update setEnhancePrompt:@YES];
+TCloudEffectUpdateResult result = [client updateEffectWithOptions:update];
+```
+
+Fields of `TCloudEffectUpdateOptions`:
+
+| Field | Type | Required | Description |
+|---|---|---|---|
+| `prompt` | NSString | **Exactly one of** `prompt` / `editingType` | New full editing requirement; non-empty, at most 1000 characters |
+| `editingType` | `TCloudEffectEditingType` | **Exactly one of** `prompt` / `editingType` | New preset scenario, same values as 3.5; unset keeps the current one |
+| `imageUrls` | NSArray<NSString *> | No | New reference images, at most 2, each a publicly reachable `http(s)` URL of at most 2048 characters. **Unset (`nil`) = use no reference image for this update (the server clears it)**; an empty array also clears explicitly; an array replaces |
+| `enhancePrompt` | NSNumber * | No | Applies to the `prompt` path only |
+
+Rules:
+
+- Set at most one of `prompt` / `editingType`;
+- If neither is set, the last applied editing requirement is reused (legacy compatibility);
+- Leaving `imageUrls` unset **clears** the reference image — this differs from the old
+  "unset = keep the current image" behavior;
+- The update call does not carry `model`; the model is fixed when the task is created.
+
+**Positional form (legacy compatibility)**
+
+```objc
+TCloudEffectUpdateResult result = [client updateEffect:newImageUrl
+                                                       editingType:TCloudEffectEditingTypeStyleTransfer];
+```
 
 | Parameter | Type | Required | Description |
 |---|---|---|---|
-| `imageUrl` | NSString | No | New reference image, same rules as 3.2; pass `nil` to keep the current one |
-| `editingType` | `TCloudEffectEditingType` | No | New editing scenario, same values as 3.5; pass `TCloudEffectEditingTypeUnspecified` to keep the current one |
+| `imageUrl` | NSString | No | New single reference image; `nil` omits the field (the server clears it) |
+| `editingType` | `TCloudEffectEditingType` | No | New preset scenario. This form cannot express "keep the current"; use the object form without setting `editingType` for that |
 
 **Return value**
 
@@ -220,7 +316,7 @@ may be omitted.
 |---|---|
 | `TCloudEffectUpdateResultAccepted` | Request sent. Does not mean it has taken effect |
 | `TCloudEffectUpdateResultNotReady` | The task is not `TCloudEffectTaskStateActive`; queue and retry |
-| `TCloudEffectUpdateResultRejected` | Local validation failed (invalid reference image or `editingType`) |
+| `TCloudEffectUpdateResultRejected` | Local validation failed (invalid editing requirement or reference image) |
 | `TCloudEffectUpdateResultReleased` | The task has ended or is in a terminal state |
 
 > **Important**
@@ -231,7 +327,7 @@ may be omitted.
 
 ```objc
 TCloudEffectUpdateResult result = [client updateEffect:@"https://example.com/ref2.png"
-                                                       editingType:TCloudEffectEditingTypeUnspecified];
+                                                       editingType:TCloudEffectEditingTypeStyleTransfer];
 if (result == TCloudEffectUpdateResultNotReady) {
     // not live yet, or already ended — retry later
 }
@@ -340,6 +436,8 @@ reported as `SERVICE_UNAVAILABLE`.
 | `TCloudEffectError` | Error object (subclasses `NSError`): `code` / `message` / `detail` / `isRetryable` |
 | `TCloudEffectTaskState` | Client-side task state enum (numeric); `TCloudEffectTaskStateName()` gives the state name |
 | `TCloudEffectEditingType` | Editing scenario enum (numeric); `TCloudEffectEditingTypeName()` gives the scenario name |
+| `TCloudEffectModel` | Backend model enum (numeric); `TCloudEffectModelName()` gives the model name |
+| `TCloudEffectResolution` | Output resolution enum (numeric); `TCloudEffectResolutionName()` gives the resolution name |
 | `TCloudEffectModerationLevel` | Content moderation level enum (numeric); `TCloudEffectModerationLevelName()` gives the level name |
 | `TCloudEffectRegion` | Service region enum (numeric); `TCloudEffectRegionName()` gives the region name |
 | `TCloudEffectErrorCodeName()` | Error code → error code name |
@@ -359,16 +457,32 @@ Built-in link integration internally reuses **task management** (`+[TCloudEffect
 
 ### 10.2 `TCloudEffectRealtimeOptions`
 
-| Property | Description |
+Same fields as task management's `TCloudEffectOptions`, plus two render containers:
+
+| Property / method | Description |
 |---|---|
 | `rtcInfo` | Room and identity info (`TCloudEffectRtcInfo`); required |
-| `imageUrl` | Reference image (public http(s) URL); required |
-| `editingType` | Editing scenario, see 3.5 |
+| `prompt` | Prompt; **exactly one of** `prompt` / `editingType`, see 3.5.3 |
+| `editingType` | Preset scenario; **exactly one of** `prompt` / `editingType`, see 3.5 |
+| `imageUrls` | Reference image array (0~2, http(s) only); mutually exclusive with `imageUrl` |
+| `imageUrl` | Legacy single reference image; optional |
+| `enhancePrompt` | `NSNumber *`; prompt enhancement, `nil` = unset; applies to the prompt path only |
+| `model` | `NSNumber *` (wrapping `TCloudEffectModel`); required when using `prompt`, see 3.5.1 |
+| `resolution` | `NSNumber *` (wrapping `TCloudEffectResolution`), see 3.5.2 |
 | `moderationLevel` | Moderation level, see 3.6; defaults to `Strict` |
 | `region` | Service region, see 3.2; defaults to `CN`; overseas services must explicitly set `TCloudEffectRegionGlobal` |
+| `useSubCloud` | `BOOL`; whether to use a TRTC sub-cloud instance. Defaults to `YES` so the host's own TRTC main instance is untouched; set `NO` only when the host does not use the TRTC main instance |
 | `videoContainer` | **Container for the AI result** (`UIView`; same meaning as `videoContainer` on Web and `ViewGroup` on Android) |
 | `cameraContainer` | Local camera preview container; optional |
 | `callbackQueue` | Callback queue; defaults to the main queue |
+
+These fields can also be set one by one with the matching fluent methods: `setRtcInfo:` /
+`setPrompt:` / `setEditingType:` / `setImageUrls:` / `setImageUrl:` / `setEnhancePrompt:` /
+`setModel:` / `setResolution:` / `setModerationLevel:` / `setRegion:`. Every fluent method
+returns the options object, so calls can be chained.
+
+> `prompt` and `editingType` are mutually exclusive; `imageUrl` and `imageUrls` cannot be set
+> together; the default model is v2 (only the explicit legacy model rejects `prompt`).
 
 ### 10.3 `TCloudEffectRealtimeClient`
 
@@ -386,7 +500,8 @@ Built-in link integration internally reuses **task management** (`+[TCloudEffect
 | `setResultStreamListener:` | Per-frame result-stream callback; **setting it stops the SDK from rendering the result into `cameraContainer`** |
 | `start` | Join → publish → create task → subscribe; returns the client; `Live` arrives through the state listener |
 | `stop` | Ends the pipeline and stops billing (idempotent) |
-| `updateEffect:editingType:` | Switches the reference image / editing type; `NotReady` before the task exists |
+| `updateEffectWithOptions:` | Object form to switch the editing requirement / reference images; `NotReady` before the task exists |
+| `updateEffect:editingType:` | Legacy positional form to switch the reference image / editing type; `NotReady` before the task exists |
 | `onStateChangeListener` | Realtime state listener (`TCloudEffectRealtimeOnStateChangeListener`), see 10.4 |
 | `onErrorListener` | Sole error channel, see section 6 |
 | `logger` | Diagnostic logging |
@@ -456,7 +571,7 @@ id<TCloudEffectResultStreamListener> listener = ...;
 | `Capturing` | `1` | Local picture captured (preview) |
 | `Connecting` | `2` | Joining the room and publishing |
 | `Creating` | `3` | Creating the effect task |
-| `Live` | `4` | Live and subscribed (**billing starts**) |
+| `Live` | `4` | Task is live (**billing starts**); the result stream is subscribed in the background — success does not change state, timeout is reported as `MEDIA_ERROR` via the error listener |
 | `Ending` | `5` | Stopping |
 | `Ended` | `6` | Ended |
 | `Failed` | `7` | Failed |
@@ -478,8 +593,9 @@ id<TCloudEffectResultStreamListener> listener = ...;
 ```objc
 TCloudEffectRealtimeOptions *options = [[TCloudEffectRealtimeOptions alloc] init];
 options.rtcInfo = rtcInfo;
-options.imageUrl = imageUrl;
-options.editingType = TCloudEffectEditingTypeVirtualTryon;
+[options setPrompt:@"Turn the background into a snowy mountain, keep the person and motion"];
+[options setModel:TCloudEffectModelEditingVuV2];   // default is v2; may also be set explicitly
+[options setImageUrls:@[@"https://example.com/ref-1.png"]]; // optional, 0~2 images
 options.videoContainer = resultView;     // the AI result is rendered here
 options.cameraContainer = previewView;   // local preview (optional)
 
@@ -503,6 +619,7 @@ rt.onStateChangeListener = ^(TCloudEffectRealtimeState state) {
 
 | Date | Version | Notes |
 |---|---|---|
+| 2026-12-14 | 1.5.0 | Added `prompt` / `imageUrls` / `enhancePrompt` / `model` / `resolution`; `prompt` and `editingType` are mutually exclusive; removed `TCloudEffectEditingTypeUnspecified`; reference images now accept http(s) URLs only (removed `ssupload:`); `updateEffect` gained the object form `TCloudEffectUpdateOptions` / `updateEffectWithOptions:`, and leaving `imageUrls` unset clears the reference image. |
 | 2026-11-26 | 1.4.1 | Docs: added the "Integration Modes and the Two Links" section, clarifying the responsibilities and hand-off between the control plane and the realtime link, with sequence diagrams for Mode A / Mode B. No interface or behavior changes. |
 | 2026-11-20 | 1.4.0 | Added the realtime entry `TCloudEffectRealtime`: TRTC built in, input camera + microphone to render the AI-processed video + audio into `videoContainer`; the result audio is not played locally by default (volume set to 0 to avoid echo); added `TCloudEffectVideoProfile`, `TCloudEffectRealtimeState` and error codes `CAMERA_PERMISSION_DENIED` / `MEDIA_ERROR`; **breaking change**: removed the static `anchorUserSig` / `effectUserSig` fields and setters — a short-lived signature must now be supplied through `userSigProvider`; control-plane envelope auth now uses `effectUserId` (host signatures no longer leave the client); added Android / iOS external input `createExternalInput` (custom capture).; added result-stream listener `setResultStreamListener` (video/audio; disables auto-rendering) |
 | 2026-11-17 | 1.3.0 | Diagnostics: task logs carry a `[taskId=…]` prefix; failure logs include the error code and RequestId; `setLogger` now receives task-layer logs as well. |

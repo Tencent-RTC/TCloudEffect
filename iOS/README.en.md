@@ -2,7 +2,7 @@
 
 # Real-Time Editing SDK for iOS · Delivery package
 
-　Version: **1.4.1**
+　Version: **1.5.0**
 
 > Read this page first.
 > For the integration flow see `docs/Integration.md`; for parameters, states, and error codes

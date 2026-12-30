@@ -15,7 +15,7 @@ English | [简体中文](./README.md)
 | `docs/zh/API说明.md` | API reference (Chinese) |
 | `sdk/tcloud-effect-web.js` | Ready-to-use ESM single file |
 | `sdk/tcloud-effect-web.min.js` | Same, minified |
-| `sdk/tcloud-effect-web-1.4.1.tgz` | npm package (`npm i ./sdk/tcloud-effect-web-1.4.1.tgz`) |
+| `sdk/tcloud-effect-web-1.5.0.tgz` | npm package (`npm i ./sdk/tcloud-effect-web-1.5.0.tgz`) |
 | `demo/` | Runnable example page (with its own static server) |
 
 ## Install
@@ -23,7 +23,7 @@ English | [简体中文](./README.md)
 **Using the npm package**
 
 ```bash
-npm i ./sdk/tcloud-effect-web-1.4.1.tgz
+npm i ./sdk/tcloud-effect-web-1.5.0.tgz
 ```
 
 ```js
@@ -43,7 +43,7 @@ import { TCloudEffect } from 'tcloud-effect-web'
 ```js
 import {
   TCloudEffect, TCloudEffectOptions, TCloudEffectRtcInfo,
-  TCloudEffectEditingType, TCloudEffectTaskState,
+  TCloudEffectEditingType, TCloudEffectModel, TCloudEffectTaskState,
 } from './sdk/tcloud-effect-web.js'
 
 const options = new TCloudEffectOptions({
@@ -55,8 +55,13 @@ const options = new TCloudEffectOptions({
     // short-lived signature issued by your business server and read it from a cache.
     userSigProvider: rtcInfo.userSigProvider,
   }),
-  imageUrl,
-  editingType: TCloudEffectEditingType.VIRTUAL_TRYON,
+  // Editing request, pick one: prompt (recommended) or editingType
+  prompt,
+  model: TCloudEffectModel.EDITING_VU_V2,  // must be set explicitly when using prompt
+  imageUrls,                               // 0–2 images, optional
+  enhancePrompt,                                 // optional; only takes effect on the prompt path
+  resolution,                              // optional; unset = service default 720p
+  // Older style: imageUrl, editingType: TCloudEffectEditingType.VIRTUAL_TRYON,
 })
 
 const client = TCloudEffect.createEffectClient(options)
@@ -82,7 +87,8 @@ Publish first, then create the task; if you create first, start publishing withi
    returning synchronously only assembles the client; it does not start the stream, and billing
    has not begun). `client.stop()` is the **only** way to stop
    billing (it is idempotent).
-3. **The reference image must be a public `http(s)` URL** — no local images, no inline base64.
+3. **Reference images: up to 2, public `http(s)` URLs only** — no local images, no inline base64,
+   and `ssupload:` is no longer accepted.
 
 ## Subscribing: keep two paths
 
