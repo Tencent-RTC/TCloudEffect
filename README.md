@@ -6,11 +6,11 @@
 
 | 目录 | 平台 | 产物 |
 |---|---|---|
-| `Web/` | Web（浏览器） | ESM 单文件 + npm 包 |
-| `Android/` | Android | aar |
-| `iOS/` | iOS | xcframework |
-| `MacOS/` | macOS（C/C++，universal） | 静态库 + 动态库（C ABI） |
-| `Windows/` | Windows（C/C++，x64 + Win32） | 静态库 + DLL 导入库 / DLL |
+| [**Web**](Web/) | Web（浏览器） | ESM 单文件 + npm 包 |
+| [**Android**](Android/) | Android | aar |
+| [**iOS**](iOS/) | iOS | xcframework |
+| [**MacOS**](MacOS/) | macOS（C/C++，universal） | 静态库 + 动态库（C ABI） |
+| [**Windows**](Windows/) | Windows（C/C++，x64 + Win32） | 静态库 + DLL 导入库 / DLL |
 
 Web、Android、iOS 目录都带有中英文 `README`；macOS 的入口是 `MacOS/README.txt`，Windows 的入口是 `Windows/README.md`。各目录均带集成文档与接口文档：Web、Android、iOS 位于 `docs/` 与 `docs/en/`，macOS、Windows 按语言位于 `docs/zh/` 与 `docs/en/`。桌面端的头文件与库直接在 `include/`、`lib/`（Windows 另有 `bin/`），其余端在 `sdk/`。
 

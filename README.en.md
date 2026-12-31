@@ -6,11 +6,11 @@
 
 | Directory | Platform | Artifact |
 |---|---|---|
-| `Web/` | Web (browser) | ESM single file + npm package |
-| `Android/` | Android | aar |
-| `iOS/` | iOS | xcframework |
-| `MacOS/` | macOS (C/C++, universal) | Static library + dynamic library (C ABI) |
-| `Windows/` | Windows (C/C++, x64 + Win32) | Static library + DLL import library / DLL |
+| [**Web**](Web/) | Web (browser) | ESM single file + npm package |
+| [**Android**](Android/) | Android | aar |
+| [**iOS**](iOS/) | iOS | xcframework |
+| [**MacOS**](MacOS/) | macOS (C/C++, universal) | Static library + dynamic library (C ABI) |
+| [**Windows**](Windows/) | Windows (C/C++, x64 + Win32) | Static library + DLL import library / DLL |
 
 Web, Android, and iOS each ship Chinese and English READMEs; the macOS entry point is
 `MacOS/README.txt`, and the Windows entry point is `Windows/README.md`. Every directory also
