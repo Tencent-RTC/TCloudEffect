@@ -1,3 +1,5 @@
+简体中文 | [English](./README.en.md)
+
 # 实时视频编辑 Web SDK · 交付包
 
 　版本：**1.6.0**

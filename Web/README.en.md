@@ -1,3 +1,5 @@
+English | [简体中文](./README.md)
+
 # Real-Time Editing Web SDK · Delivery package
 
 　Version: **1.6.0**
